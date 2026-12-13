@@ -1,0 +1,209 @@
+{
+  "iters": 7000,
+  "ref": "base",
+  "noise_floor": [
+    {
+      "config": "base",
+      "metric": "psnr",
+      "scenes": 7,
+      "pooled_seed_std": 0.061199447742066836
+    },
+    {
+      "config": "base",
+      "metric": "ssim",
+      "scenes": 7,
+      "pooled_seed_std": 0.001070553182733174
+    },
+    {
+      "config": "base",
+      "metric": "lpips",
+      "scenes": 7,
+      "pooled_seed_std": 0.0009531919184404474
+    },
+    {
+      "config": "gsplat",
+      "metric": "psnr",
+      "scenes": 7,
+      "pooled_seed_std": 0.0739537343048542
+    },
+    {
+      "config": "gsplat",
+      "metric": "ssim",
+      "scenes": 7,
+      "pooled_seed_std": 0.0011079923181690076
+    },
+    {
+      "config": "gsplat",
+      "metric": "lpips",
+      "scenes": 7,
+      "pooled_seed_std": 0.0012569456836193152
+    }
+  ],
+  "rows": {
+    "psnr": [
+      {
+        "config": "base",
+        "metric": "psnr",
+        "scenes": 7,
+        "runs": 21,
+        "mean": 26.65259317850244
+      },
+      {
+        "config": "gsplat",
+        "metric": "psnr",
+        "scenes": 7,
+        "runs": 21,
+        "mean": 26.75913946300467,
+        "paired_scenes": 7,
+        "paired_runs": 21,
+        "delta": 0.10654628450222689,
+        "delta_ci95": [
+          0.07226851350698799,
+          0.14506125373058235
+        ],
+        "scenes_better": 7,
+        "per_scene_delta": {
+          "bicycle": 0.12664148966471345,
+          "bonsai": 0.07088733363796014,
+          "counter": 0.10725568135579285,
+          "garden": 0.0743663575914167,
+          "kitchen": 0.1363772256033755,
+          "room": 0.16043977655915972,
+          "stump": 0.06985612710316975
+        }
+      }
+    ],
+    "ssim": [
+      {
+        "config": "base",
+        "metric": "ssim",
+        "scenes": 7,
+        "runs": 21,
+        "mean": 0.7964734833725094
+      },
+      {
+        "config": "gsplat",
+        "metric": "ssim",
+        "scenes": 7,
+        "runs": 21,
+        "mean": 0.7990859184671085,
+        "paired_scenes": 7,
+        "paired_runs": 21,
+        "delta": 0.0026124350945990167,
+        "delta_ci95": [
+          0.001098720309005778,
+          0.004488507700916744
+        ],
+        "scenes_better": 7,
+        "per_scene_delta": {
+          "bicycle": 0.0073683818181355205,
+          "bonsai": 0.0004937068836109448,
+          "counter": 0.0009107020166185439,
+          "garden": 0.003259119060304405,
+          "kitchen": 0.0006461387588864165,
+          "room": 0.001897916325137139,
+          "stump": 0.0037110807995001474
+        }
+      }
+    ],
+    "lpips": [
+      {
+        "config": "base",
+        "metric": "lpips",
+        "scenes": 7,
+        "runs": 21,
+        "mean": 0.29963200981655413
+      },
+      {
+        "config": "gsplat",
+        "metric": "lpips",
+        "scenes": 7,
+        "runs": 21,
+        "mean": 0.2962875969285829,
+        "paired_scenes": 7,
+        "paired_runs": 21,
+        "delta": -0.0033444128879712436,
+        "delta_ci95": [
+          -0.0051174572364331445,
+          -0.0017344047027388555
+        ],
+        "scenes_better": 7,
+        "per_scene_delta": {
+          "bicycle": -0.007539016405741394,
+          "bonsai": -0.0006279400340071609,
+          "counter": -0.0018555262022548296,
+          "garden": -0.005124863651063701,
+          "kitchen": -0.0013176055891173332,
+          "room": -0.002911804705603538,
+          "stump": -0.00403413362801075
+        }
+      }
+    ],
+    "num_gaussians": [
+      {
+        "config": "base",
+        "metric": "num_gaussians",
+        "scenes": 7,
+        "runs": 21,
+        "mean": 914271.8571428572
+      },
+      {
+        "config": "gsplat",
+        "metric": "num_gaussians",
+        "scenes": 7,
+        "runs": 21,
+        "mean": 950197.4285714288,
+        "paired_scenes": 7,
+        "paired_runs": 21,
+        "delta": 35925.57142857143,
+        "delta_ci95": [
+          18099.060714285715,
+          63103.13095238092
+        ],
+        "scenes_better": 0,
+        "per_scene_delta": {
+          "bicycle": 58974.0,
+          "bonsai": 15013.0,
+          "counter": 13008.666666666666,
+          "garden": 46272.333333333336,
+          "kitchen": 25587.333333333332,
+          "room": 18744.0,
+          "stump": 73879.66666666667
+        }
+      }
+    ],
+    "train_time_s": [
+      {
+        "config": "base",
+        "metric": "train_time_s",
+        "scenes": 7,
+        "runs": 21,
+        "mean": 142.15667111533028
+      },
+      {
+        "config": "gsplat",
+        "metric": "train_time_s",
+        "scenes": 7,
+        "runs": 21,
+        "mean": 151.30299641972493,
+        "paired_scenes": 7,
+        "paired_runs": 21,
+        "delta": 9.146325304394676,
+        "delta_ci95": [
+          -3.4545521018050964,
+          42.35495245910825
+        ],
+        "scenes_better": 3,
+        "per_scene_delta": {
+          "bicycle": 73.47614312171936,
+          "bonsai": -1.3264142672220867,
+          "counter": 0.2350928783416748,
+          "garden": -6.171972274780273,
+          "kitchen": -3.7687493165334067,
+          "room": 1.572343905766805,
+          "stump": 0.007833083470662435
+        }
+      }
+    ]
+  }
+}
