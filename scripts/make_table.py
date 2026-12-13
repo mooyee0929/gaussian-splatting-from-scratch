@@ -7,7 +7,8 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-NAMES = {"cuda": "ours (CUDA)", "ref": "ours (PyTorch ref)", "gsplat": "gsplat 1.5.3"}
+NAMES = {"cuda": "ours (CUDA)", "ref": "ours (PyTorch ref)", "gsplat": "gsplat 1.5.3",
+         "cuda_raster": "ours (PyTorch projection + CUDA raster)"}
 
 
 def extra_sections() -> list[str]:
@@ -36,6 +37,16 @@ def extra_sections() -> list[str]:
             lines.append(f"| {c['num_gaussians']} | {c['resolution'][0]}x{c['resolution'][1]} "
                          f"| {c['forward_max_abs_err']:.1e} | " + " | ".join(f"{g[k]:.1e}" for k in
                          ("means", "scales", "quats", "opacities", "sh0", "shN")) + " |")
+    rprof = sorted((ROOT / "results").glob("profile_[!s]*.json"))
+    if rprof:
+        lines += ["", "## Render time per view (ms)", "",
+                  "Trained model, test views, average of 20 renders after warm-up; backward of sum(image).", "",
+                  "| file | Gaussians | WxH | renderer | forward | forward + backward |", "|---|---|---|---|---|---|"]
+        for f in rprof:
+            r = json.loads(f.read_text())
+            for b, t in r["backends"].items():
+                lines.append(f"| {f.name} | {r['num_gaussians'] / 1e6:.2f}M | {r['resolution'][0]}x{r['resolution'][1]} "
+                             f"| {NAMES.get(b, b)} | {t['forward_ms']:.1f} | {t['forward_backward_ms']:.1f} |")
     profs = sorted((ROOT / "results").glob("profile_step_*.json"))
     if profs:
         lines += ["", "## Training-step profile (ms)", "",
