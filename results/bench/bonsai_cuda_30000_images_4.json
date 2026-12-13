@@ -1,0 +1,54 @@
+{
+  "scene": "bonsai",
+  "images": "images_4",
+  "backend": "cuda",
+  "iters": 30000,
+  "resolution": [
+    780,
+    520
+  ],
+  "num_train_views": 255,
+  "num_gaussians": 1294749,
+  "train_time_s": 691.5549404621124,
+  "gpu": "Tesla V100-PCIE-16GB",
+  "peak_mem_gb": 6.788880384,
+  "config": {
+    "iters": 30000,
+    "sh_degree": 3,
+    "sh_every": 1000,
+    "lr_means": 0.00016,
+    "lr_means_final": 1.6e-06,
+    "lr_scales": 0.005,
+    "lr_quats": 0.001,
+    "lr_opacities": 0.05,
+    "lr_sh0": 0.0025,
+    "lr_shN": 0.000125,
+    "lambda_ssim": 0.2,
+    "background": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "backend": "cuda",
+    "seed": 0,
+    "log_every": 100,
+    "densify": {
+      "start": 500,
+      "stop": 15000,
+      "every": 100,
+      "grad_threshold": 0.0002,
+      "dense_percent": 0.01,
+      "min_opacity": 0.005,
+      "reset_every": 3000,
+      "max_screen_size": 20.0,
+      "max_world_size": 0.1,
+      "split_n": 2
+    }
+  },
+  "psnr": 31.199224368945973,
+  "ssim": 0.9404825552089794,
+  "lpips": 0.18648728325560288,
+  "render_fps": 150.88519310825214,
+  "num_test_views": 37,
+  "lpips_net": "vgg"
+}

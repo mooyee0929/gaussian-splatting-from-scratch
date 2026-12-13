@@ -38,7 +38,7 @@ Stretch：anti-aliasing（Mip-Splatting）、2DGS、動態場景。
 - [x] M1 PyTorch 參考 rasterizer 與測試，單張圖 overfit
 - [x] M2 訓練流程與 densification，小場景收斂
 - [x] M3 CUDA forward／backward，梯度 parity 測試
-- [ ] M4 Mip-NeRF 360 benchmark，對 gsplat
+- [x] M4 Mip-NeRF 360 benchmark，對 gsplat
 - [ ] M5 匯出、web viewer 頁、英文 README 與數字表
 
 ## 資料與算力

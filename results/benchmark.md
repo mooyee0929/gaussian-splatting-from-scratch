@@ -5,25 +5,40 @@ Test views = every 8th image. Same training loop, densification and hyperparamet
 every backend; only the rasterizer differs (gsplat also fuses projection and SH in CUDA).
 Train time includes densification and logging, not evaluation. FPS = forward render of
 test views at the training resolution, including Python overhead (varies about +-20% between nodes). LPIPS uses VGG.
-Peak GB = max allocated over the run; for these runs it is set by the k-NN scale initialisation.
+Peak GB = max allocated over the run, including the k-NN scale initialisation, which sets the peak for the 7k runs.
+One seed per run: single-scene differences of a few tenths of a dB are within run-to-run noise.
 The 7k schedule is a compressed one (densify until 3.5k, learning-rate decay over 7k), not the paper's 30k schedule stopped at 7k.
 
 | scene | images | WxH | iters | renderer | PSNR | SSIM | LPIPS | #Gaussians | train min | FPS | peak GB (incl. init) | GPU |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | bicycle | images_4 | 1237x822 | 7000 | ours (CUDA) | 22.29 | 0.559 | 0.495 | 1.04M | 2.6 | 185 | 1.9 | V100-PCIE-16GB |
 | bicycle | images_4 | 1237x822 | 7000 | gsplat 1.5.3 | 22.45 | 0.567 | 0.488 | 1.11M | 2.6 | 199 | 2.0 | V100-PCIE-16GB |
+| bicycle | images_4 | 1237x822 | 30000 | ours (CUDA) | 24.00 | 0.692 | 0.329 | 5.65M | 30.3 | 57 | 7.8 | V100-PCIE-16GB |
+| bicycle | images_4 | 1237x822 | 30000 | gsplat 1.5.3 | 24.20 | 0.703 | 0.315 | 5.83M | 30.5 | 55 | 8.0 | V100-PCIE-16GB |
 | bonsai | images_4 | 780x520 | 7000 | ours (CUDA) | 30.16 | 0.933 | 0.196 | 0.76M | 2.0 | 232 | 6.8 | V100-PCIE-16GB |
 | bonsai | images_4 | 780x520 | 7000 | gsplat 1.5.3 | 30.19 | 0.934 | 0.196 | 0.78M | 1.9 | 229 | 6.8 | V100-PCIE-16GB |
+| bonsai | images_4 | 780x520 | 30000 | ours (CUDA) | 31.20 | 0.940 | 0.186 | 1.29M | 11.5 | 151 | 6.8 | V100-PCIE-16GB |
+| bonsai | images_4 | 780x520 | 30000 | gsplat 1.5.3 | 30.36 | 0.936 | 0.195 | 1.29M | 11.2 | 155 | 6.8 | V100-PCIE-16GB |
 | counter | images_4 | 779x519 | 7000 | ours (CUDA) | 26.52 | 0.875 | 0.233 | 0.48M | 1.7 | 303 | 5.1 | V100-PCIE-16GB |
 | counter | images_4 | 779x519 | 7000 | gsplat 1.5.3 | 26.65 | 0.876 | 0.231 | 0.50M | 1.7 | 297 | 5.1 | V100-PCIE-16GB |
+| counter | images_4 | 779x519 | 30000 | ours (CUDA) | 27.39 | 0.882 | 0.227 | 0.91M | 10.1 | 184 | 5.1 | V100-PCIE-16GB |
+| counter | images_4 | 779x519 | 30000 | gsplat 1.5.3 | 27.32 | 0.882 | 0.225 | 0.93M | 9.7 | 188 | 5.1 | V100-PCIE-16GB |
 | garden | images_4 | 1297x840 | 7000 | ours (CUDA) | 25.47 | 0.777 | 0.290 | 1.57M | 3.5 | 124 | 4.6 | V100-PCIE-16GB |
 | garden | images_4 | 1297x840 | 7000 | gsplat 1.5.3 | 25.56 | 0.780 | 0.285 | 1.63M | 3.4 | 128 | 4.6 | V100-PCIE-16GB |
+| garden | images_4 | 1297x840 | 30000 | ours (CUDA) | 26.84 | 0.845 | 0.175 | 5.36M | 32.9 | 58 | 7.4 | V100-PCIE-16GB |
+| garden | images_4 | 1297x840 | 30000 | gsplat 1.5.3 | 26.78 | 0.846 | 0.171 | 5.48M | 32.6 | 56 | 7.5 | V100-PCIE-16GB |
 | kitchen | images_4 | 779x520 | 7000 | ours (CUDA) | 29.40 | 0.929 | 0.126 | 0.82M | 2.2 | 198 | 7.9 | V100-PCIE-16GB |
 | kitchen | images_4 | 779x520 | 7000 | gsplat 1.5.3 | 29.65 | 0.929 | 0.124 | 0.85M | 2.2 | 192 | 7.9 | V100-PCIE-16GB |
+| kitchen | images_4 | 779x520 | 30000 | ours (CUDA) | 30.60 | 0.934 | 0.123 | 1.69M | 16.2 | 105 | 7.9 | V100-PCIE-16GB |
+| kitchen | images_4 | 779x520 | 30000 | gsplat 1.5.3 | 30.63 | 0.933 | 0.123 | 1.74M | 15.6 | 102 | 7.9 | V100-PCIE-16GB |
 | room | images_4 | 779x519 | 7000 | ours (CUDA) | 29.17 | 0.905 | 0.259 | 0.35M | 1.4 | 461 | 3.7 | V100-PCIE-16GB |
 | room | images_4 | 779x519 | 7000 | gsplat 1.5.3 | 29.41 | 0.908 | 0.255 | 0.37M | 1.4 | 416 | 3.7 | V100-PCIE-16GB |
+| room | images_4 | 779x519 | 30000 | ours (CUDA) | 29.22 | 0.906 | 0.258 | 1.00M | 8.3 | 256 | 3.7 | V100-PCIE-16GB |
+| room | images_4 | 779x519 | 30000 | gsplat 1.5.3 | 29.02 | 0.904 | 0.256 | 1.05M | 8.4 | 251 | 3.7 | V100-PCIE-16GB |
 | stump | images_4 | 1245x825 | 7000 | ours (CUDA) | 23.36 | 0.595 | 0.499 | 1.31M | 2.7 | 167 | 2.0 | V100-PCIE-16GB |
 | stump | images_4 | 1245x825 | 7000 | gsplat 1.5.3 | 23.35 | 0.597 | 0.496 | 1.52M | 2.8 | 155 | 2.2 | V100-PCIE-16GB |
+| stump | images_4 | 1245x825 | 30000 | ours (CUDA) | 24.28 | 0.673 | 0.364 | 4.99M | 27.1 | 70 | 6.9 | V100-PCIE-16GB |
+| stump | images_4 | 1245x825 | 30000 | gsplat 1.5.3 | 24.33 | 0.676 | 0.360 | 4.95M | 27.0 | 67 | 6.8 | V100-PCIE-16GB |
 
 ## Means over scenes finished by every renderer
 
@@ -31,6 +46,8 @@ The 7k schedule is a compressed one (densify until 3.5k, learning-rate decay ove
 |---|---|---|---|---|---|---|---|---|
 | images_4 | 7000 | ours (CUDA) | 7 | 26.63 | 0.796 | 0.300 | 2.3 | 239 |
 | images_4 | 7000 | gsplat 1.5.3 | 7 | 26.75 | 0.799 | 0.296 | 2.3 | 231 |
+| images_4 | 30000 | ours (CUDA) | 7 | 27.65 | 0.839 | 0.237 | 19.5 | 126 |
+| images_4 | 30000 | gsplat 1.5.3 | 7 | 27.52 | 0.840 | 0.235 | 19.3 | 125 |
 
 ## M1: single-image overfit
 
@@ -58,6 +75,12 @@ Trained model, test views, average of 20 renders after warm-up; backward of sum(
 
 | file | Gaussians | WxH | renderer | forward | forward + backward |
 |---|---|---|---|---|---|
+| profile_counter_30000_images_4.json | 0.91M | 779x519 | ours (CUDA) | 5.4 | 11.2 |
+| profile_counter_30000_images_4.json | 0.91M | 779x519 | ours (PyTorch projection + CUDA raster) | 21.2 | 119.0 |
+| profile_counter_30000_images_4.json | 0.91M | 779x519 | gsplat 1.5.3 | 5.1 | 10.0 |
+| profile_garden_30000_images_4.json | 5.36M | 1297x840 | ours (CUDA) | 17.2 | 36.4 |
+| profile_garden_30000_images_4.json | 5.36M | 1297x840 | ours (PyTorch projection + CUDA raster) | 99.2 | 642.5 |
+| profile_garden_30000_images_4.json | 5.36M | 1297x840 | gsplat 1.5.3 | 17.2 | 34.1 |
 | profile_garden_7000_images_4.json | 1.57M | 1297x840 | ours (CUDA) | 8.0 | 16.0 |
 | profile_garden_7000_images_4.json | 1.57M | 1297x840 | ours (PyTorch projection + CUDA raster) | 35.8 | 203.3 |
 | profile_garden_7000_images_4.json | 1.57M | 1297x840 | gsplat 1.5.3 | 7.5 | 14.3 |
