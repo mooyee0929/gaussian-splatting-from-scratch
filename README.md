@@ -60,4 +60,4 @@ PyTorch、CUDA toolkit、pytest。gsplat 只當對照組。
 
 ## 和其他 repo 的關係
 
-可以吃 `sfm-from-scratch-cpp` 輸出的 COLMAP 格式。這裡的 web viewer 頁會被 `feedforward-3d-failure-detection` 沿用。
+可以吃 `sfm-from-scratch-cpp` 輸出的 COLMAP 格式。`feedforward-3d-zoom` 可能用它做下游評測，它的退路「per-Gaussian SH 頻寬」也會在這個 rasterizer 裡做。
