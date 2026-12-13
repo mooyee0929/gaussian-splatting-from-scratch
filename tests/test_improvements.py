@@ -46,14 +46,21 @@ def test_alpha_max_parity(alpha_max):
         assert ((gr - gc).abs().max() / gr.abs().max().clamp_min(1e-6)).item() < 1e-3
 
 
-def test_alpha_max_changes_opaque_render():
+def test_alpha_max_sets_background_leak():
+    """One fully opaque black Gaussian over a white background: the centre pixel shows the
+    background through 1 - alpha_max, i.e. 1% with the paper's clamp and 0.1% with gsplat's."""
     from gs.rasterize_cuda import rasterize_cuda
-    cam, sc, proj, colors = _proj(500, 64, 48, 5, opac_min=0.995, dense=True)
-    a, _ = rasterize_cuda(proj.means2d, proj.conics, colors, sc["opacities"], proj.depths,
-                          proj.radii, 64, 48, alpha_max=0.99)
-    b, _ = rasterize_cuda(proj.means2d, proj.conics, colors, sc["opacities"], proj.depths,
-                          proj.radii, 64, 48, alpha_max=0.999)
-    assert (a - b).abs().max() > 1e-3
+    d = "cuda"
+    m = torch.tensor([[16.0, 16.0]], device=d)                 # pixel centre (15.5..16.5)
+    con = torch.tensor([[1e-3, 0.0, 1e-3]], device=d)          # very wide
+    col = torch.zeros(1, 3, device=d)
+    op = torch.ones(1, device=d)
+    bg = torch.ones(3, device=d)
+    for amax in (0.99, 0.999):
+        img, _ = rasterize_cuda(m, con, col, op, torch.ones(1, device=d),
+                                torch.tensor([40], device=d, dtype=torch.int32), 32, 32, bg,
+                                alpha_max=amax)
+        assert abs(img[16, 16, 0].item() - (1 - amax)) < 1e-5
 
 
 def _cuda_proj(sc, cam, bbox):
@@ -136,7 +143,6 @@ def test_absgrad_matches_per_pixel_autograd():
             (im[v, u] * w_img[v, u]).sum().backward()
             ref += mm.grad.abs()
     assert torch.allclose(buf, ref, rtol=1e-3, atol=1e-6)
-    assert torch.allclose(m.grad, proj.means2d.new_tensor(m.grad), atol=0)  # grads still flow
     assert (buf >= m.grad.abs() - 1e-6).all()   # |sum| <= sum |.|
 
 
