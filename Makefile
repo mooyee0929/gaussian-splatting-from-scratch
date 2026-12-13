@@ -18,8 +18,7 @@ data:            ## Mip-NeRF 360 subset (images_4, images_8, sparse), about 2 GB
 	python scripts/download_mipnerf360.py --out data/360_v2
 
 bench:           ## train + evaluate ours and gsplat on $(SCENES), then render the table
-	$(SBATCH) --wait greatlakes/train.sbatch $(foreach s,$(SCENES),$(s):cuda:$(ITERS):$(IMAGES) $(s):gsplat:$(ITERS):$(IMAGES))
-	python scripts/make_table.py
+	$(SBATCH) --wait greatlakes/bench.sbatch $(ITERS) $(IMAGES) $(SCENES)
 
 table:           ## re-render results/benchmark.md from results/bench/*.json
 	python scripts/make_table.py
