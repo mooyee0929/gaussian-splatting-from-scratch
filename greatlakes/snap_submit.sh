@@ -12,11 +12,11 @@ id=$(date +%Y%m%d-%H%M%S)-$(git -C "$ROOT" rev-parse --short "${ref:-HEAD}")${re
 dst=$SNAPS/$id
 mkdir -p "$dst/results"
 if [ -n "$ref" ]; then
-  git -C "$ROOT" archive "$ref" gs scripts greatlakes tests pyproject.toml setup.py | tar -x -C "$dst"
+  git -C "$ROOT" archive "$ref" gs scripts greatlakes tests viewer pyproject.toml setup.py | tar -x -C "$dst"
   cp "$ROOT/scripts/run_sweep.py" "$dst/scripts/"
   cp "$ROOT/greatlakes/improve.sbatch" "$dst/greatlakes/"
 else
-  rsync -a --exclude __pycache__ "$ROOT"/{gs,scripts,greatlakes,tests,pyproject.toml,setup.py} "$dst"/
+  rsync -a --exclude __pycache__ "$ROOT"/{gs,scripts,greatlakes,tests,viewer,pyproject.toml,setup.py} "$dst"/
   git -C "$ROOT" diff HEAD > "$dst/uncommitted.diff"
 fi
 ln -s "$ROOT/data" "$dst/data"
