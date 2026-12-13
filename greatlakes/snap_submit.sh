@@ -22,6 +22,12 @@ fi
 ln -s "$ROOT/data" "$dst/data"
 ln -s "$ROOT/results/improve" "$dst/results/improve"
 ln -s "$ROOT/results/logs" "$dst/results/logs"
+# The Slurm log goes to a real directory on scratch: job 960058 died at start (exit 0:53, no log)
+# when Slurm could not open its output through the results/logs symlink into /home. The job
+# script copies its log into results/logs when it ends. Pass --wait to block until the job ends
+# (sbatch then exits non-zero if the job failed).
+mkdir -p "$dst/logs"
 cd "$dst"
-echo "snapshot $dst"
-sbatch --export=ALL,GS_SNAPSHOT=$id,TORCH_EXTENSIONS_DIR=$dst/.torch_ext "$@"
+echo "snapshot $dst  logs $dst/logs/"
+exec sbatch --output="$dst/logs/slurm-%x-%j.out" \
+  --export=ALL,GS_SNAPSHOT=$id,GS_SNAP_DIR=$dst,TORCH_EXTENSIONS_DIR=$dst/.torch_ext "$@"
