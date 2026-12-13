@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gaussian splatting viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 14px system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  #hud { position: fixed; left: 12px; top: 10px; background: rgba(0,0,0,.55); padding: 8px 10px; border-radius: 6px; }
+  #hud select, #hud input { font: inherit; }
+  #msg { color: #fc6; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div><select id="scene"></select> <input type="file" id="file" accept=".splat"></div>
+  <div id="stats"></div>
+  <div id="msg"></div>
+  <div>drag: orbit &middot; right-drag / shift-drag: pan &middot; wheel: zoom &middot; 1-9: training cameras</div>
+</div>
+<script src="splat-math.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>
