@@ -36,4 +36,12 @@ PY
 for list in "$@"; do
   python scripts/run_sweep.py "$list" --keep "${KEEP:-}"
 done
+# Optional pruning Pareto after the lists: PRUNE_SCENES="garden bicycle ..." (30k baseline models).
+for sc in ${PRUNE_SCENES:-}; do
+  out=results/improve/prune_${sc}30k.json
+  [ -f "$out" ] && { echo "skip prune $sc"; continue; }
+  echo "=== prune $sc $(date +%T)"
+  python scripts/prune_finetune.py "/home/$USER/gaussian-splatting-from-scratch/outputs/${sc}_cuda_30000_images_4/point_cloud.ply" \
+    "data/360_v2/$sc" --out "$out" || echo "FAILED prune $sc"
+done
 echo "ALL DONE"
