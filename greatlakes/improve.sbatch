@@ -15,6 +15,19 @@ source greatlakes/env.sh
 export GS_OUT=${GS_OUT:-/scratch/cse584f26_class_root/cse584f26_class/$USER/gs_improve}
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 hostname
+# Build both CUDA extensions first, so no timed training run includes a JIT compile.
+python -c "from gs._backend import ext; ext()"
+python - <<'PY'
+import torch
+from gsplat import rasterization
+d = "cuda"
+rasterization(torch.zeros(1, 3, device=d), torch.tensor([[1.0, 0, 0, 0]], device=d),
+              torch.ones(1, 3, device=d) * 0.1, torch.ones(1, device=d) * 0.5,
+              torch.zeros(1, 1, 3, device=d), torch.eye(4, device=d)[None],
+              torch.tensor([[[10.0, 0, 8], [0, 10.0, 8], [0, 0, 1]]], device=d), 16, 16,
+              sh_degree=0)
+print("gsplat ready")
+PY
 for list in "$@"; do
   python scripts/run_sweep.py "$list" --keep "${KEEP:-}"
 done

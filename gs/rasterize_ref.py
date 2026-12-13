@@ -49,7 +49,7 @@ def bin_gaussians(means2d: Tensor, radii: Tensor, depths: Tensor, width: int, he
 def rasterize_ref(means2d: Tensor, conics: Tensor, colors: Tensor, opacities: Tensor,
                   depths: Tensor, radii: Tensor, width: int, height: int,
                   background: Tensor | None = None, tile: int = TILE,
-                  max_elems: int = 1 << 23) -> tuple[Tensor, Tensor]:
+                  max_elems: int = 1 << 23, alpha_max: float = ALPHA_MAX) -> tuple[Tensor, Tensor]:
     """Rasterize projected Gaussians.
 
     Args:
@@ -118,7 +118,7 @@ def rasterize_ref(means2d: Tensor, conics: Tensor, colors: Tensor, opacities: Te
         a, b, c = con[:, None, :, 0], con[:, None, :, 1], con[:, None, :, 2]
         power = -0.5 * (a * dx * dx + c * dy * dy) - b * dx * dy
         # power <= 0 for a positive-definite conic; clamping only guards exp() against overflow.
-        alpha = torch.clamp_max(op[:, None, :] * torch.exp(torch.clamp_max(power, 0.0)), ALPHA_MAX)
+        alpha = torch.clamp_max(op[:, None, :] * torch.exp(torch.clamp_max(power, 0.0)), alpha_max)
         keep = valid[:, None, :] & (power <= 0) & (alpha >= ALPHA_MIN)
         alpha = torch.where(keep, alpha, torch.zeros_like(alpha))
 

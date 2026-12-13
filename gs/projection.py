@@ -24,6 +24,7 @@ class Projected:
     depths: Tensor    # (N,)   camera-space z
     radii: Tensor     # (N,)   int32 screen radius in pixels, 0 = culled
     cov2d: Tensor | None  # (N, 3) 2D covariance (xx, xy, yy), before inversion
+    extent: Tensor | None = None  # (N, 2) int32 per-axis tile half-extents, if not (radii, radii)
 
 
 def quat_to_rotmat(quats: Tensor) -> Tensor:

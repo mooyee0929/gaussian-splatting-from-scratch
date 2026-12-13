@@ -12,8 +12,8 @@ import torch
 
 from .data import Scene, load_colmap_scene
 from .densify import Densifier, DensifyConfig
-from .losses import gs_loss, psnr, ssim
-from .model import GaussianModel, render
+from .losses import gs_loss, gs_loss_fused, psnr, ssim
+from .model import GaussianModel, RenderOptions, compute_filter3d, render
 
 
 @dataclass
@@ -34,6 +34,14 @@ class TrainConfig:
     seed: int = 0
     log_every: int = 100
     densify: DensifyConfig = field(default_factory=DensifyConfig)
+    # Improvement switches; every default is the baseline (see README "Improvements").
+    alpha_max: float = 0.99          # per-splat alpha clamp (gsplat: 0.999)
+    bbox: str = "paper"              # tile footprint: "paper" or "gsplat" (opacity-aware, per axis)
+    absgrad: bool = False            # AbsGS: densify on sum |dL/dmean2d| (use grad_threshold 8e-4)
+    filter3d: bool = False           # Mip-Splatting 3D smoothing filter
+    adam: str = "torch"              # "torch", "fused" (torch fused=True) or "selective"
+    ssim_impl: str = "torch"         # "torch" or "fused" (CUDA kernel, same values)
+    sh_split: bool = False           # skip concatenating sh0/shN each step (same values)
 
 
 def make_optimizer(model: GaussianModel, cfg: TrainConfig, extent: float) -> torch.optim.Adam:
@@ -45,7 +53,10 @@ def make_optimizer(model: GaussianModel, cfg: TrainConfig, extent: float) -> tor
         {"params": [model.sh0], "lr": cfg.lr_sh0, "name": "sh0"},
         {"params": [model.shN], "lr": cfg.lr_shN, "name": "shN"},
     ]
-    return torch.optim.Adam(groups, lr=0.0, eps=1e-15)
+    if cfg.adam == "selective":
+        from .optim import SelectiveAdam
+        return SelectiveAdam(groups, lr=0.0, eps=1e-15)
+    return torch.optim.Adam(groups, lr=0.0, eps=1e-15, fused=cfg.adam == "fused")
 
 
 def means_lr(it: int, cfg: TrainConfig, extent: float) -> float:
@@ -53,11 +64,16 @@ def means_lr(it: int, cfg: TrainConfig, extent: float) -> float:
     return extent * math.exp((1 - t) * math.log(cfg.lr_means) + t * math.log(cfg.lr_means_final))
 
 
-def render_view(model, cam, sh_degree, bg, backend):
+def render_view(model, cam, sh_degree, bg, backend, opts: RenderOptions | None = None):
     if backend == "gsplat":
         from .gsplat_backend import render_gsplat
         return render_gsplat(model, cam, sh_degree, bg)
-    return render(model, cam, sh_degree, bg, backend=backend)
+    return render(model, cam, sh_degree, bg, backend=backend, opts=opts)
+
+
+def render_options(cfg: TrainConfig, filter3d=None) -> RenderOptions:
+    return RenderOptions(alpha_max=cfg.alpha_max, bbox=cfg.bbox, sh_split=cfg.sh_split,
+                         absgrad=cfg.absgrad, filter3d=filter3d)
 
 
 def train(scene: Scene, cfg: TrainConfig, out_dir: Path | None = None, device: str = "cuda",
@@ -71,6 +87,9 @@ def train(scene: Scene, cfg: TrainConfig, out_dir: Path | None = None, device: s
     gen = torch.Generator().manual_seed(cfg.seed)
     order: list[int] = []
     history = []
+    loss_fn = gs_loss_fused if cfg.ssim_impl == "fused" else gs_loss
+    train_cams_dev = [c.to(device) for c in scene.train_cams] if cfg.filter3d else None
+    filt = compute_filter3d(model.means.detach(), train_cams_dev) if cfg.filter3d else None
     torch.cuda.synchronize()
     t0 = time.time()
     for it in range(1, cfg.iters + 1):
@@ -83,14 +102,19 @@ def train(scene: Scene, cfg: TrainConfig, out_dir: Path | None = None, device: s
             if g["name"] == "means":
                 g["lr"] = means_lr(it, cfg, scene.extent)
         degree = min(cfg.sh_degree, (it - 1) // cfg.sh_every)
-        out = render_view(model, cam, degree, bg, cfg.backend)
-        loss = gs_loss(out.image, gt, cfg.lambda_ssim)
+        out = render_view(model, cam, degree, bg, cfg.backend, render_options(cfg, filt))
+        loss = loss_fn(out.image, gt, cfg.lambda_ssim)
         loss.backward()
         if it < cfg.densify.stop:
-            dens.accumulate(out.means2d, out.radii, cam.width, cam.height)
-        opt.step()
+            dens.accumulate(out.means2d, out.radii, cam.width, cam.height, absgrad=out.absgrad)
+        if cfg.adam == "selective":
+            opt.step(out.radii > 0)
+        else:
+            opt.step()
         opt.zero_grad(set_to_none=True)
         info = dens.step(it, model, opt)
+        if cfg.filter3d and (info or it % 100 == 0):   # any densify step reorders Gaussians
+            filt = compute_filter3d(model.means.detach(), train_cams_dev)
         if it % cfg.log_every == 0 or it == 1:
             with torch.no_grad():
                 p = psnr(out.image.clamp(0, 1), gt).item()
@@ -100,22 +124,24 @@ def train(scene: Scene, cfg: TrainConfig, out_dir: Path | None = None, device: s
             log(json.dumps(rec))
     torch.cuda.synchronize()
     train_time = time.time() - t0
-    return model, {"train_time_s": train_time, "history": history}
+    return model, {"train_time_s": train_time, "history": history, "filter3d": filt}
 
 
 @torch.no_grad()
 def evaluate(model: GaussianModel, scene: Scene, cfg: TrainConfig, device: str = "cuda",
-             lpips_net: str = "vgg", save_dir: Path | None = None) -> dict:
+             lpips_net: str = "vgg", save_dir: Path | None = None, filter3d=None) -> dict:
     """PSNR / SSIM / LPIPS on the test views, plus forward render FPS."""
     import lpips as lpips_lib  # optional dependency
 
     lp = lpips_lib.LPIPS(net=lpips_net, verbose=False).to(device)
     bg = torch.tensor(cfg.background, device=device)
+    opts = render_options(cfg, filter3d)
+    opts.absgrad = False
     ps, ss, ls = [], [], []
     for k, (cam, img) in enumerate(zip(scene.test_cams, scene.test_images)):
         cam = cam.to(device)
         gt = img.to(device).float() / 255.0
-        pred = render_view(model, cam, cfg.sh_degree, bg, cfg.backend).image.clamp(0, 1)
+        pred = render_view(model, cam, cfg.sh_degree, bg, cfg.backend, opts).image.clamp(0, 1)
         ps.append(psnr(pred, gt).item())
         ss.append(ssim(pred, gt).item())
         ls.append(lp(pred.permute(2, 0, 1)[None] * 2 - 1, gt.permute(2, 0, 1)[None] * 2 - 1).item())
@@ -127,12 +153,12 @@ def evaluate(model: GaussianModel, scene: Scene, cfg: TrainConfig, device: str =
     # Render speed: forward only, all test views, a few passes after warm-up.
     cams = [c.to(device) for c in scene.test_cams]
     for c in cams[:2]:
-        render_view(model, c, cfg.sh_degree, bg, cfg.backend)
+        render_view(model, c, cfg.sh_degree, bg, cfg.backend, opts)
     torch.cuda.synchronize()
     t0 = time.time()
     n = 0
     while time.time() - t0 < 5.0 or n < len(cams):
-        render_view(model, cams[n % len(cams)], cfg.sh_degree, bg, cfg.backend)
+        render_view(model, cams[n % len(cams)], cfg.sh_degree, bg, cfg.backend, opts)
         n += 1
     torch.cuda.synchronize()
     fps = n / (time.time() - t0)
@@ -151,9 +177,23 @@ def main(argv=None) -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--densify-stop", type=int, default=None)
     ap.add_argument("--no-eval", action="store_true")
+    g = ap.add_argument_group("improvements (defaults = baseline)")
+    g.add_argument("--alpha-max", type=float, default=0.99)
+    g.add_argument("--bbox", default="paper", choices=["paper", "gsplat"])
+    g.add_argument("--absgrad", action="store_true")
+    g.add_argument("--grad-threshold", type=float, default=None)
+    g.add_argument("--filter3d", action="store_true")
+    g.add_argument("--adam", default="torch", choices=["torch", "fused", "selective"])
+    g.add_argument("--ssim", default="torch", choices=["torch", "fused"])
+    g.add_argument("--sh-split", action="store_true")
     args = ap.parse_args(argv)
 
-    cfg = TrainConfig(iters=args.iters, backend=args.backend, seed=args.seed)
+    cfg = TrainConfig(iters=args.iters, backend=args.backend, seed=args.seed,
+                      alpha_max=args.alpha_max, bbox=args.bbox, absgrad=args.absgrad,
+                      filter3d=args.filter3d, adam=args.adam, ssim_impl=args.ssim,
+                      sh_split=args.sh_split)
+    if args.grad_threshold is not None:
+        cfg.densify.grad_threshold = args.grad_threshold
     if args.densify_stop is not None:
         cfg.densify.stop = args.densify_stop
     elif args.iters < 30_000:
@@ -171,11 +211,19 @@ def main(argv=None) -> None:
         "config": {k: v for k, v in asdict(cfg).items() if k != "densify"} | {"densify": asdict(cfg.densify)},
     }
     if not args.no_eval:
-        result.update(evaluate(model, scene, cfg, save_dir=out_dir / "renders" if out_dir else None))
+        result.update(evaluate(model, scene, cfg, save_dir=out_dir / "renders" if out_dir else None,
+                               filter3d=tr["filter3d"]))
     print(json.dumps({k: v for k, v in result.items() if k != "config"}))
     if out_dir is not None:
         from .export import save_ply
         out_dir.mkdir(parents=True, exist_ok=True)
+        if tr["filter3d"] is not None:   # bake the 3D filter so viewers render what was evaluated
+            from .model import apply_filter3d
+            with torch.no_grad():
+                sc, op = apply_filter3d(torch.exp(model.scales), torch.sigmoid(model.opacities),
+                                        tr["filter3d"])
+                model.scales.data = torch.log(sc)
+                model.opacities.data = torch.logit(op.clamp(1e-6, 1 - 1e-6))
         save_ply(model, out_dir / "point_cloud.ply")
         (out_dir / "history.json").write_text(json.dumps(tr["history"]))
     if args.result_json:

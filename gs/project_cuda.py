@@ -8,33 +8,48 @@ from ._backend import ext
 from .camera import Camera
 from .projection import Projected
 
+BBOX_MODES = {"paper": 0, "gsplat": 1}
+
 
 class _Project(torch.autograd.Function):
     @staticmethod
-    def forward(ctx, means, scales, quats, sh, viewmat, fx, fy, cx, cy, width, height, degree):
-        means, scales, quats, sh = (x.contiguous().float() for x in (means, scales, quats, sh))
-        means2d, conics, depths, radii, colors = ext().project_forward(
-            means, scales, quats, sh, viewmat, fx, fy, cx, cy, width, height, degree)
-        ctx.save_for_backward(means, scales, quats, sh, viewmat, radii, colors)
+    def forward(ctx, means, scales, quats, sh0, shN, viewmat, fx, fy, cx, cy, width, height, degree,
+                opacities, bbox_mode):
+        means, scales, quats, sh0, shN = (x.contiguous().float() for x in (means, scales, quats, sh0, shN))
+        op = opacities.detach().contiguous().float() if opacities is not None else means.new_empty(0)
+        means2d, conics, depths, radii, colors, extent = ext().project_forward(
+            means, scales, quats, sh0, shN, viewmat, fx, fy, cx, cy, width, height, degree, op,
+            bbox_mode)
+        ctx.save_for_backward(means, scales, quats, sh0, shN, viewmat, radii, colors)
         ctx.cam = (fx, fy, cx, cy, width, height, degree)
-        ctx.mark_non_differentiable(depths, radii)
-        return means2d, conics, depths, radii, colors
+        ctx.mark_non_differentiable(depths, radii, extent)
+        return means2d, conics, depths, radii, colors, extent
 
     @staticmethod
-    def backward(ctx, g_means2d, g_conics, _g_depths, _g_radii, g_colors):
-        means, scales, quats, sh, viewmat, radii, colors = ctx.saved_tensors
+    def backward(ctx, g_means2d, g_conics, _g_depths, _g_radii, g_colors, _g_extent):
+        means, scales, quats, sh0, shN, viewmat, radii, colors = ctx.saved_tensors
         z2 = lambda g, like: torch.zeros_like(like) if g is None else g.contiguous().float()
-        d_means, d_scales, d_quats, d_sh = ext().project_backward(
-            means, scales, quats, sh, viewmat, *ctx.cam, radii, colors,
+        d_means, d_scales, d_quats, d_sh0, d_shN = ext().project_backward(
+            means, scales, quats, sh0, shN, viewmat, *ctx.cam, radii, colors,
             z2(g_means2d, means[:, :2]), z2(g_conics, means), z2(g_colors, means))
-        return d_means, d_scales, d_quats, d_sh, None, None, None, None, None, None, None, None
+        return (d_means, d_scales, d_quats, d_sh0, d_shN if shN.numel() else None,
+                None, None, None, None, None, None, None, None, None, None)
 
 
 def project_cuda(means: Tensor, scales: Tensor, quats: Tensor, sh: Tensor, cam: Camera,
-                 degree: int) -> tuple[Projected, Tensor]:
-    """Fused equivalent of ``project_gaussians`` + ``sh_colors``; returns (projected, colors)."""
+                 degree: int, shN: Tensor | None = None, opacities: Tensor | None = None,
+                 bbox: str = "paper") -> tuple[Projected, Tensor]:
+    """Fused equivalent of ``project_gaussians`` + ``sh_colors``; returns (projected, colors).
+
+    ``sh`` is either all coefficients (N, K, 3), or with ``shN`` given, just the DC term
+    (N, 1, 3) while ``shN`` holds the rest (N, K-1, 3): that skips concatenating them each step.
+    ``bbox="gsplat"`` uses gsplat's opacity-aware per-axis tile footprint (needs ``opacities``);
+    ``projected.extent`` then holds the per-axis half-extents the rasterizer should bin with.
+    """
     viewmat = torch.cat([cam.R.detach().double().cpu(), cam.t.detach().double().cpu()[:, None]], dim=1)
-    means2d, conics, depths, radii, colors = _Project.apply(
-        means, scales, quats, sh, viewmat, float(cam.fx), float(cam.fy), float(cam.cx),
-        float(cam.cy), int(cam.width), int(cam.height), int(degree))
-    return Projected(means2d, conics, depths, radii, cov2d=None), colors
+    empty = sh.new_empty(0)
+    means2d, conics, depths, radii, colors, extent = _Project.apply(
+        means, scales, quats, sh, empty if shN is None else shN, viewmat, float(cam.fx),
+        float(cam.fy), float(cam.cx), float(cam.cy), int(cam.width), int(cam.height), int(degree),
+        opacities, BBOX_MODES[bbox])
+    return Projected(means2d, conics, depths, radii, cov2d=None, extent=extent), colors

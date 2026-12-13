@@ -15,29 +15,30 @@ namespace {
 constexpr int TILE = 16;
 constexpr int BLOCK = TILE * TILE;
 constexpr int CH = 3;
-constexpr int NG = 9;   // gradient values per Gaussian: colour 3, mean 2, conic 3, opacity 1
+constexpr int NG0 = 9;  // gradient values per Gaussian: colour 3, mean 2, conic 3, opacity 1
 constexpr float ALPHA_MIN = 1.0f / 255.0f;
-constexpr float ALPHA_MAX = 0.99f;
 constexpr float T_MIN = 1e-4f;
 
-__device__ __forceinline__ void tile_rect(float2 m, int r, int tw, int th,
+// Tile rectangle [x0, x1) x [y0, y1) of a Gaussian with pixel half-extents (e.x, e.y).
+__device__ __forceinline__ void tile_rect(float2 m, int2 e, int tw, int th,
                                           int& x0, int& x1, int& y0, int& y1) {
-    const float rf = static_cast<float>(r);
-    x0 = min(tw, max(0, static_cast<int>(floorf((m.x - rf) / TILE))));
-    x1 = min(tw, max(0, static_cast<int>(floorf((m.x + rf + (TILE - 1)) / TILE))));
-    y0 = min(th, max(0, static_cast<int>(floorf((m.y - rf) / TILE))));
-    y1 = min(th, max(0, static_cast<int>(floorf((m.y + rf + (TILE - 1)) / TILE))));
+    const float rx = static_cast<float>(e.x), ry = static_cast<float>(e.y);
+    x0 = min(tw, max(0, static_cast<int>(floorf((m.x - rx) / TILE))));
+    x1 = min(tw, max(0, static_cast<int>(floorf((m.x + rx + (TILE - 1)) / TILE))));
+    y0 = min(th, max(0, static_cast<int>(floorf((m.y - ry) / TILE))));
+    y1 = min(th, max(0, static_cast<int>(floorf((m.y + ry + (TILE - 1)) / TILE))));
 }
 
 __global__ void count_tiles_kernel(int n, const float2* __restrict__ means2d,
-                                   const int* __restrict__ radii, int tw, int th,
+                                   const int* __restrict__ radii, const int2* __restrict__ ext,
+                                   int tw, int th,
                                    int64_t* __restrict__ counts) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     int64_t c = 0;
-    if (radii[i] > 0) {
+    if (ext[i].x > 0) {
         int x0, x1, y0, y1;
-        tile_rect(means2d[i], radii[i], tw, th, x0, x1, y0, y1);
+        tile_rect(means2d[i], ext[i], tw, th, x0, x1, y0, y1);
         c = static_cast<int64_t>(x1 - x0) * (y1 - y0);
     }
     counts[i] = c;
@@ -46,13 +47,14 @@ __global__ void count_tiles_kernel(int n, const float2* __restrict__ means2d,
 // One (tile, Gaussian) entry per overlap; key = tile id in the high 32 bits and the depth's
 // float bits in the low 32 bits (depths are positive, so their bits sort like the floats).
 __global__ void duplicate_kernel(int n, const float2* __restrict__ means2d,
-                                 const int* __restrict__ radii, const float* __restrict__ depths,
+                                 const int* __restrict__ radii, const int2* __restrict__ ext,
+                                 const float* __restrict__ depths,
                                  const int64_t* __restrict__ offsets, int tw, int th,
                                  int64_t* __restrict__ keys, int* __restrict__ values) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i >= n || radii[i] <= 0) return;
+    if (i >= n || ext[i].x <= 0) return;
     int x0, x1, y0, y1;
-    tile_rect(means2d[i], radii[i], tw, th, x0, x1, y0, y1);
+    tile_rect(means2d[i], ext[i], tw, th, x0, x1, y0, y1);
     int64_t off = (i == 0) ? 0 : offsets[i - 1];
     const uint32_t dbits = __float_as_uint(depths[i]);
     for (int y = y0; y < y1; ++y) {
@@ -87,7 +89,7 @@ __global__ void render_forward_kernel(const int2* __restrict__ ranges,
                                       const float* __restrict__ conics,
                                       const float* __restrict__ opacities,
                                       const float* __restrict__ colors,
-                                      const float* __restrict__ background,
+                                      const float* __restrict__ background, float alpha_max,
                                       float* __restrict__ out_color, float* __restrict__ out_T,
                                       int* __restrict__ n_contrib) {
     const int tw = gridDim.x;
@@ -130,7 +132,7 @@ __global__ void render_forward_kernel(const int2* __restrict__ ranges,
             const float4 co = s_co[j];
             const float power = -0.5f * (co.x * dx * dx + co.z * dy * dy) - co.y * dx * dy;
             if (power > 0.0f) continue;
-            const float alpha = fminf(ALPHA_MAX, co.w * expf(power));
+            const float alpha = fminf(alpha_max, co.w * expf(power));
             if (alpha < ALPHA_MIN) continue;
             const float test_T = T * (1.0f - alpha);
             if (test_T < T_MIN) {
@@ -162,20 +164,24 @@ __device__ __forceinline__ float warp_sum(float v) {
 // Walk each tile's list back to front, reconstructing transmittance by division, and
 // accumulate gradients. Lanes of a warp share the same Gaussian at every step, so the
 // per-Gaussian gradients are summed with warp shuffles before one atomicAdd per warp.
+// ABS: also accumulate sum over pixels of |dL/dmean2d| per axis (AbsGS densification).
+template <bool ABS>
 __global__ void render_backward_kernel(const int2* __restrict__ ranges,
                                        const int* __restrict__ point_list, int width, int height,
                                        const float2* __restrict__ means2d,
                                        const float* __restrict__ conics,
                                        const float* __restrict__ opacities,
                                        const float* __restrict__ colors,
-                                       const float* __restrict__ background,
+                                       const float* __restrict__ background, float alpha_max,
                                        const float* __restrict__ final_T,
                                        const int* __restrict__ n_contrib,
                                        const float* __restrict__ grad_color,
                                        const float* __restrict__ grad_alpha,
                                        float* __restrict__ d_means2d, float* __restrict__ d_conics,
                                        float* __restrict__ d_opacities,
-                                       float* __restrict__ d_colors) {
+                                       float* __restrict__ d_colors,
+                                       float* __restrict__ d_means2d_abs) {
+    constexpr int NG = ABS ? NG0 + 2 : NG0;
     const int tw = gridDim.x;
     const int tile = blockIdx.y * tw + blockIdx.x;
     const int tr = threadIdx.y * TILE + threadIdx.x;
@@ -242,7 +248,7 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
             const float power = -0.5f * (co.x * dx * dx + co.z * dy * dy) - co.y * dx * dy;
             const float G = expf(fminf(power, 0.0f));
             const float raw = co.w * G;
-            const float alpha = fminf(ALPHA_MAX, raw);
+            const float alpha = fminf(alpha_max, raw);
             valid = valid && power <= 0.0f && alpha >= ALPHA_MIN;
             if (!__any_sync(0xffffffffu, valid)) continue;
 
@@ -262,7 +268,7 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
                 dL_dalpha *= T;
                 last_alpha = alpha;
                 dL_dalpha += T_final / (1.0f - alpha) * (dL_dA - bg_dot);
-                if (raw <= ALPHA_MAX) {  // the clamp at 0.99 has zero gradient
+                if (raw <= alpha_max) {  // the clamp at alpha_max has zero gradient
                     const float dL_dG = co.w * dL_dalpha;
                     const float gdx = G * dx, gdy = G * dy;
                     v[3] = dL_dG * (-gdx * co.x - gdy * co.y);
@@ -271,6 +277,10 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
                     v[6] = -gdx * dy * dL_dG;
                     v[7] = -0.5f * gdy * dy * dL_dG;
                     v[8] = G * dL_dalpha;
+                    if (ABS) {
+                        v[NG0] = fabsf(v[3]);
+                        v[NG0 + 1] = fabsf(v[4]);
+                    }
                 }
             }
 #pragma unroll
@@ -293,6 +303,10 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
             if (sg[6] != 0.0f) atomicAdd(&d_conics[3 * g + 1], sg[6]);
             if (sg[7] != 0.0f) atomicAdd(&d_conics[3 * g + 2], sg[7]);
             if (sg[8] != 0.0f) atomicAdd(&d_opacities[g], sg[8]);
+            if (ABS) {
+                if (sg[NG0] != 0.0f) atomicAdd(&d_means2d_abs[2 * g], sg[NG0]);
+                if (sg[NG0 + 1] != 0.0f) atomicAdd(&d_means2d_abs[2 * g + 1], sg[NG0 + 1]);
+            }
         }
     }
 }
@@ -310,14 +324,16 @@ inline void check(const torch::Tensor& t, const char* name, torch::ScalarType dt
 std::vector<torch::Tensor> rasterize_forward(torch::Tensor means2d, torch::Tensor conics,
                                              torch::Tensor colors, torch::Tensor opacities,
                                              torch::Tensor depths, torch::Tensor radii,
-                                             torch::Tensor background, int64_t width,
-                                             int64_t height) {
+                                             torch::Tensor extent, torch::Tensor background,
+                                             int64_t width, int64_t height, double alpha_max) {
     check(means2d, "means2d", torch::kFloat32);
     check(conics, "conics", torch::kFloat32);
     check(colors, "colors", torch::kFloat32);
     check(opacities, "opacities", torch::kFloat32);
     check(depths, "depths", torch::kFloat32);
     check(radii, "radii", torch::kInt32);
+    check(extent, "extent", torch::kInt32);
+    TORCH_CHECK(extent.dim() == 2 && extent.size(1) == 2, "extent must be (N, 2)");
     check(background, "background", torch::kFloat32);
     TORCH_CHECK(colors.size(1) == CH, "only 3 colour channels are supported");
     const at::cuda::CUDAGuard guard(means2d.device());
@@ -333,7 +349,7 @@ std::vector<torch::Tensor> rasterize_forward(torch::Tensor means2d, torch::Tenso
     if (n > 0) {
         count_tiles_kernel<<<(n + 255) / 256, 256, 0, stream>>>(
             n, reinterpret_cast<const float2*>(means2d.data_ptr<float>()), radii.data_ptr<int>(),
-            tw, th, counts.data_ptr<int64_t>());
+            reinterpret_cast<const int2*>(extent.data_ptr<int>()), tw, th, counts.data_ptr<int64_t>());
     }
     auto offsets = torch::cumsum(counts, 0);
     const int64_t m = n > 0 ? offsets[-1].item<int64_t>() : 0;
@@ -345,7 +361,7 @@ std::vector<torch::Tensor> rasterize_forward(torch::Tensor means2d, torch::Tenso
         auto values = torch::empty({m}, i32);
         duplicate_kernel<<<(n + 255) / 256, 256, 0, stream>>>(
             n, reinterpret_cast<const float2*>(means2d.data_ptr<float>()), radii.data_ptr<int>(),
-            depths.data_ptr<float>(), offsets.data_ptr<int64_t>(), tw, th,
+            reinterpret_cast<const int2*>(extent.data_ptr<int>()), depths.data_ptr<float>(), offsets.data_ptr<int64_t>(), tw, th,
             keys.data_ptr<int64_t>(), values.data_ptr<int>());
         TORCH_CHECK(m < (int64_t(1) << 31), "too many (tile, Gaussian) pairs: ", m);
         // LSD radix sort (stable) over only the bits in use: 32 depth bits + tile id bits.
@@ -374,7 +390,7 @@ std::vector<torch::Tensor> rasterize_forward(torch::Tensor means2d, torch::Tenso
         static_cast<int>(width), static_cast<int>(height),
         reinterpret_cast<const float2*>(means2d.data_ptr<float>()), conics.data_ptr<float>(),
         opacities.data_ptr<float>(), colors.data_ptr<float>(), background.data_ptr<float>(),
-        out_color.data_ptr<float>(), out_T.data_ptr<float>(), n_contrib.data_ptr<int>());
+        static_cast<float>(alpha_max), out_color.data_ptr<float>(), out_T.data_ptr<float>(), n_contrib.data_ptr<int>());
     C10_CUDA_KERNEL_LAUNCH_CHECK();
     return {out_color, out_T, n_contrib, ranges, point_list};
 }
@@ -384,7 +400,8 @@ std::vector<torch::Tensor> rasterize_backward(torch::Tensor means2d, torch::Tens
                                               torch::Tensor background, torch::Tensor ranges,
                                               torch::Tensor point_list, torch::Tensor final_T,
                                               torch::Tensor n_contrib, torch::Tensor grad_color,
-                                              torch::Tensor grad_alpha) {
+                                              torch::Tensor grad_alpha, double alpha_max,
+                                              torch::Tensor means2d_abs) {
     check(grad_color, "grad_color", torch::kFloat32);
     check(grad_alpha, "grad_alpha", torch::kFloat32);
     const at::cuda::CUDAGuard guard(means2d.device());
@@ -399,13 +416,18 @@ std::vector<torch::Tensor> rasterize_backward(torch::Tensor means2d, torch::Tens
     auto d_opacities = torch::zeros_like(opacities);
     auto d_colors = torch::zeros_like(colors);
     const dim3 grid(tw, th), block(TILE, TILE);
-    render_backward_kernel<<<grid, block, 0, stream>>>(
+    const bool abs_grad = means2d_abs.numel() > 0;
+    if (abs_grad) check(means2d_abs, "means2d_abs", torch::kFloat32);
+    auto kernel = abs_grad ? render_backward_kernel<true> : render_backward_kernel<false>;
+    kernel<<<grid, block, 0, stream>>>(
         reinterpret_cast<const int2*>(ranges.data_ptr<int>()), point_list.data_ptr<int>(), width,
         height, reinterpret_cast<const float2*>(means2d.data_ptr<float>()),
         conics.data_ptr<float>(), opacities.data_ptr<float>(), colors.data_ptr<float>(),
-        background.data_ptr<float>(), final_T.data_ptr<float>(), n_contrib.data_ptr<int>(),
+        background.data_ptr<float>(), static_cast<float>(alpha_max), final_T.data_ptr<float>(),
+        n_contrib.data_ptr<int>(),
         grad_color.data_ptr<float>(), grad_alpha.data_ptr<float>(), d_means2d.data_ptr<float>(),
-        d_conics.data_ptr<float>(), d_opacities.data_ptr<float>(), d_colors.data_ptr<float>());
+        d_conics.data_ptr<float>(), d_opacities.data_ptr<float>(), d_colors.data_ptr<float>(),
+        abs_grad ? means2d_abs.data_ptr<float>() : nullptr);
     C10_CUDA_KERNEL_LAUNCH_CHECK();
     return {d_means2d, d_conics, d_opacities, d_colors};
 }

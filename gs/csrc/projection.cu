@@ -21,6 +21,27 @@ __constant__ float SH_C3[7] = {-0.5900435899266435f, 2.890611442640554f, -0.4570
                                0.3731763325901154f, -0.4570457994644658f, 1.445305721320277f,
                                -0.5900435899266435f};
 
+// SH coefficients, either one (N, K, 3) array (sh0 = sh, shN = sh + 3, s0 = sN = K) or two
+// arrays (N, 1, 3) and (N, K - 1, 3) (s0 = 1, sN = K - 1). Strides count coefficients.
+struct SH {
+    const float* sh0;
+    const float* shN;
+    int s0, sN;
+    __device__ __forceinline__ const float* at(int i, int k) const {
+        return k == 0 ? sh0 + 3 * (i * s0) : shN + 3 * (i * sN + k - 1);
+    }
+};
+struct DSH {
+    float* sh0;
+    float* shN;
+    int s0, sN;
+    __device__ __forceinline__ float* at(int i, int k) const {
+        return k == 0 ? sh0 + 3 * (i * s0) : shN + 3 * (i * sN + k - 1);
+    }
+};
+
+constexpr float ALPHA_MIN = 1.0f / 255.0f;
+
 struct Cam {
     float R[9];
     float t[3];
@@ -158,14 +179,19 @@ __device__ __forceinline__ void compute_geo(const Cam& cam, const float* m, cons
     g.c = TS[3] * g.T[3] + TS[4] * g.T[4] + TS[5] * g.T[5] + LOW_PASS;
 }
 
-__global__ void project_forward_kernel(int n, int K, int degree, Cam cam,
+// bbox_mode 0: square tile footprint of radius ceil(3 sqrt(lambda_max)) (the paper's).
+// bbox_mode 1: gsplat >= 1.5's footprint: cull opacity < 1/255, per-axis half-extents
+//   ceil(e sqrt(cov_xx)), ceil(e sqrt(cov_yy)) with e = min(3.33, sqrt(2 ln(255 opacity))),
+//   i.e. exactly where alpha can still reach 1/255. ``radii`` stays the paper radius (the
+//   densifier's visibility and screen-size input), zeroed where gsplat would cull.
+__global__ void project_forward_kernel(int n, int degree, Cam cam,
                                        const float* __restrict__ means,
                                        const float* __restrict__ scales,
-                                       const float* __restrict__ quats,
-                                       const float* __restrict__ sh,
+                                       const float* __restrict__ quats, SH sh,
+                                       const float* __restrict__ opacities, int bbox_mode,
                                        float* __restrict__ means2d, float* __restrict__ conics,
                                        float* __restrict__ depths, int* __restrict__ radii,
-                                       float* __restrict__ colors) {
+                                       int* __restrict__ extent, float* __restrict__ colors) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
     Geo g;
@@ -185,16 +211,32 @@ __global__ void project_forward_kernel(int n, int K, int degree, Cam cam,
     means2d[2 * i + 1] = my;
     depths[i] = g.p[2];
     if (!(g.p[2] > NEAR_PLANE && det > 0.f)) r = 0;
-    if (r > 0) {
-        const int tw = (cam.width + TILE - 1) / TILE, th = (cam.height + TILE - 1) / TILE;
-        const float rf = static_cast<float>(r);
-        const int x0 = min(tw, max(0, static_cast<int>(floorf((mx - rf) / TILE))));
-        const int x1 = min(tw, max(0, static_cast<int>(floorf((mx + rf + (TILE - 1)) / TILE))));
-        const int y0 = min(th, max(0, static_cast<int>(floorf((my - rf) / TILE))));
-        const int y1 = min(th, max(0, static_cast<int>(floorf((my + rf + (TILE - 1)) / TILE))));
-        if (x1 <= x0 || y1 <= y0) r = 0;
+    const int tw = (cam.width + TILE - 1) / TILE, th = (cam.height + TILE - 1) / TILE;
+    auto rect_empty = [&](int rx, int ry) {
+        const float fx = static_cast<float>(rx), fy = static_cast<float>(ry);
+        const int x0 = min(tw, max(0, static_cast<int>(floorf((mx - fx) / TILE))));
+        const int x1 = min(tw, max(0, static_cast<int>(floorf((mx + fx + (TILE - 1)) / TILE))));
+        const int y0 = min(th, max(0, static_cast<int>(floorf((my - fy) / TILE))));
+        const int y1 = min(th, max(0, static_cast<int>(floorf((my + fy + (TILE - 1)) / TILE))));
+        return x1 <= x0 || y1 <= y0;
+    };
+    int ex = 0, ey = 0;
+    if (bbox_mode == 0) {
+        if (r > 0 && rect_empty(r, r)) r = 0;
+        ex = ey = r;
+    } else if (r > 0) {
+        const float op = opacities[i];
+        if (op >= ALPHA_MIN) {
+            const float e = fminf(3.33f, sqrtf(2.0f * logf(op / ALPHA_MIN)));
+            ex = static_cast<int>(ceilf(e * sqrtf(g.a)));
+            ey = static_cast<int>(ceilf(e * sqrtf(g.c)));
+            if (rect_empty(ex, ey)) ex = ey = 0;
+        }
+        if (ex == 0 || rect_empty(r, r)) r = 0;
     }
     radii[i] = r;
+    extent[2 * i] = ex;
+    extent[2 * i + 1] = ey;
 
     // Colour: max(SH(dir) + 0.5, 0), dir from the camera centre to the mean.
     float d[3] = {means[3 * i] - cam.c[0], means[3 * i + 1] - cam.c[1], means[3 * i + 2] - cam.c[2]};
@@ -204,23 +246,22 @@ __global__ void project_forward_kernel(int n, int K, int degree, Cam cam,
     const int nb = (degree + 1) * (degree + 1);
     for (int ch = 0; ch < 3; ++ch) {
         float v = 0.0f;
-        for (int k = 0; k < nb; ++k) v += basis[k] * sh[(i * K + k) * 3 + ch];
+        for (int k = 0; k < nb; ++k) v += basis[k] * sh.at(i, k)[ch];
         colors[3 * i + ch] = fmaxf(v + 0.5f, 0.0f);
     }
 }
 
-__global__ void project_backward_kernel(int n, int K, int degree, Cam cam,
+__global__ void project_backward_kernel(int n, int degree, Cam cam,
                                         const float* __restrict__ means,
                                         const float* __restrict__ scales,
-                                        const float* __restrict__ quats,
-                                        const float* __restrict__ sh,
+                                        const float* __restrict__ quats, SH sh,
                                         const int* __restrict__ radii,
                                         const float* __restrict__ colors,
                                         const float* __restrict__ g_means2d,
                                         const float* __restrict__ g_conics,
                                         const float* __restrict__ g_colors,
                                         float* __restrict__ d_means, float* __restrict__ d_scales,
-                                        float* __restrict__ d_quats, float* __restrict__ d_sh) {
+                                        float* __restrict__ d_quats, DSH d_sh) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n || radii[i] <= 0) return;
     Geo g;
@@ -321,8 +362,8 @@ __global__ void project_backward_kernel(int n, int K, int degree, Cam cam,
     for (int k = 0; k < nb; ++k) {
         float acc = 0.f;
         for (int ch = 0; ch < 3; ++ch) {
-            d_sh[(i * K + k) * 3 + ch] = basis[k] * gc[ch];
-            acc += sh[(i * K + k) * 3 + ch] * gc[ch];
+            d_sh.at(i, k)[ch] = basis[k] * gc[ch];
+            acc += sh.at(i, k)[ch] * gc[ch];
         }
         wk[k] = acc;
     }
@@ -353,35 +394,55 @@ Cam make_cam(torch::Tensor viewmat, double fx, double fy, double cx, double cy, 
     return cam;
 }
 
+// SH either as one (N, K, 3) tensor in sh0 with shN empty, or split into (N, 1, 3) and (N, K-1, 3).
+SH make_sh(const torch::Tensor& sh0, const torch::Tensor& shN, int& K) {
+    TORCH_CHECK(sh0.is_contiguous() && shN.is_contiguous(), "SH tensors must be contiguous");
+    if (shN.numel() == 0) {
+        K = static_cast<int>(sh0.size(1));
+        const float* p = sh0.data_ptr<float>();
+        return SH{p, p + 3, K, K};
+    }
+    TORCH_CHECK(sh0.size(1) == 1, "split SH: sh0 must be (N, 1, 3)");
+    K = 1 + static_cast<int>(shN.size(1));
+    return SH{sh0.data_ptr<float>(), shN.data_ptr<float>(), 1, K - 1};
+}
+
 }  // namespace
 
 std::vector<torch::Tensor> project_forward(torch::Tensor means, torch::Tensor scales,
-                                           torch::Tensor quats, torch::Tensor sh,
-                                           torch::Tensor viewmat, double fx, double fy, double cx,
-                                           double cy, int64_t width, int64_t height,
-                                           int64_t degree) {
+                                           torch::Tensor quats, torch::Tensor sh0,
+                                           torch::Tensor shN, torch::Tensor viewmat, double fx,
+                                           double fy, double cx, double cy, int64_t width,
+                                           int64_t height, int64_t degree,
+                                           torch::Tensor opacities, int64_t bbox_mode) {
     const at::cuda::CUDAGuard guard(means.device());
-    TORCH_CHECK(degree >= 0 && degree <= 3 && sh.size(1) >= (degree + 1) * (degree + 1));
+    int K = 0;
+    const SH sh = make_sh(sh0, shN, K);
+    TORCH_CHECK(degree >= 0 && degree <= 3 && K >= (degree + 1) * (degree + 1));
+    TORCH_CHECK(bbox_mode == 0 || (opacities.numel() == means.size(0) && opacities.is_contiguous()),
+                "bbox_mode 1 needs (N,) opacities");
     const int n = static_cast<int>(means.size(0));
     const Cam cam = make_cam(viewmat, fx, fy, cx, cy, width, height);
     auto f = means.options();
     auto means2d = torch::empty({n, 2}, f), conics = torch::empty({n, 3}, f);
     auto depths = torch::empty({n}, f), colors = torch::empty({n, 3}, f);
     auto radii = torch::empty({n}, f.dtype(torch::kInt32));
+    auto extent = torch::empty({n, 2}, f.dtype(torch::kInt32));
     if (n > 0) {
         project_forward_kernel<<<(n + 255) / 256, 256, 0, at::cuda::getCurrentCUDAStream()>>>(
-            n, static_cast<int>(sh.size(1)), static_cast<int>(degree), cam, means.data_ptr<float>(),
-            scales.data_ptr<float>(), quats.data_ptr<float>(), sh.data_ptr<float>(),
-            means2d.data_ptr<float>(), conics.data_ptr<float>(), depths.data_ptr<float>(),
-            radii.data_ptr<int>(), colors.data_ptr<float>());
+            n, static_cast<int>(degree), cam, means.data_ptr<float>(), scales.data_ptr<float>(),
+            quats.data_ptr<float>(), sh, bbox_mode == 0 ? nullptr : opacities.data_ptr<float>(),
+            static_cast<int>(bbox_mode), means2d.data_ptr<float>(), conics.data_ptr<float>(),
+            depths.data_ptr<float>(), radii.data_ptr<int>(), extent.data_ptr<int>(),
+            colors.data_ptr<float>());
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
-    return {means2d, conics, depths, radii, colors};
+    return {means2d, conics, depths, radii, colors, extent};
 }
 
 std::vector<torch::Tensor> project_backward(torch::Tensor means, torch::Tensor scales,
-                                            torch::Tensor quats, torch::Tensor sh,
-                                            torch::Tensor viewmat, double fx, double fy, double cx,
+                                            torch::Tensor quats, torch::Tensor sh0,
+                                            torch::Tensor shN, torch::Tensor viewmat, double fx, double fy, double cx,
                                             double cy, int64_t width, int64_t height,
                                             int64_t degree, torch::Tensor radii,
                                             torch::Tensor colors, torch::Tensor g_means2d,
@@ -390,15 +451,20 @@ std::vector<torch::Tensor> project_backward(torch::Tensor means, torch::Tensor s
     const int n = static_cast<int>(means.size(0));
     const Cam cam = make_cam(viewmat, fx, fy, cx, cy, width, height);
     auto d_means = torch::zeros_like(means), d_scales = torch::zeros_like(scales);
-    auto d_quats = torch::zeros_like(quats), d_sh = torch::zeros_like(sh);
+    auto d_quats = torch::zeros_like(quats);
+    auto d_sh0 = torch::zeros_like(sh0), d_shN = torch::zeros_like(shN);
+    int K = 0;
+    const SH sh = make_sh(sh0, shN, K);
+    DSH dsh{d_sh0.data_ptr<float>(), nullptr, sh.s0, sh.sN};
+    dsh.shN = shN.numel() == 0 ? dsh.sh0 + 3 : d_shN.data_ptr<float>();
     if (n > 0) {
         project_backward_kernel<<<(n + 255) / 256, 256, 0, at::cuda::getCurrentCUDAStream()>>>(
-            n, static_cast<int>(sh.size(1)), static_cast<int>(degree), cam, means.data_ptr<float>(),
-            scales.data_ptr<float>(), quats.data_ptr<float>(), sh.data_ptr<float>(),
+            n, static_cast<int>(degree), cam, means.data_ptr<float>(),
+            scales.data_ptr<float>(), quats.data_ptr<float>(), sh,
             radii.data_ptr<int>(), colors.data_ptr<float>(), g_means2d.data_ptr<float>(),
             g_conics.data_ptr<float>(), g_colors.data_ptr<float>(), d_means.data_ptr<float>(),
-            d_scales.data_ptr<float>(), d_quats.data_ptr<float>(), d_sh.data_ptr<float>());
+            d_scales.data_ptr<float>(), d_quats.data_ptr<float>(), dsh);
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
-    return {d_means, d_scales, d_quats, d_sh};
+    return {d_means, d_scales, d_quats, d_sh0, d_shN};
 }
