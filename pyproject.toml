@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel", "torch", "ninja"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gs-from-scratch"
+version = "0.1.0"
+description = "3D Gaussian Splatting from scratch: PyTorch reference and CUDA rasterizer"
+requires-python = ">=3.10"
+dependencies = ["torch>=2.1", "numpy", "pillow", "imageio", "plyfile", "tqdm"]
+
+[project.optional-dependencies]
+eval = ["lpips"]
+compare = ["gsplat>=1.5"]
+dev = ["pytest"]
+
+[project.scripts]
+gs = "gs.cli:main"
+
+[tool.setuptools]
+packages = ["gs"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests", "."]
+markers = ["cuda: needs a GPU and the compiled CUDA extension"]

@@ -1,0 +1,23 @@
+{
+  "ply": "outputs/garden_cuda_7000_images_4/point_cloud.ply",
+  "num_gaussians": 1572693,
+  "resolution": [
+    1297,
+    840
+  ],
+  "gpu": "Tesla V100-PCIE-16GB",
+  "backends": {
+    "cuda": {
+      "forward_ms": 8.021843433380127,
+      "forward_backward_ms": 16.005313396453857
+    },
+    "cuda_raster": {
+      "forward_ms": 35.79738140106201,
+      "forward_backward_ms": 203.3408284187317
+    },
+    "gsplat": {
+      "forward_ms": 7.4832916259765625,
+      "forward_backward_ms": 14.269399642944336
+    }
+  }
+}

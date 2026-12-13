@@ -1,0 +1,59 @@
+{
+  "gpu": "Tesla V100-PCIE-16GB",
+  "dtype": "float32",
+  "cases": [
+    {
+      "num_gaussians": 200,
+      "resolution": [
+        64,
+        48
+      ],
+      "seed": 0,
+      "forward_max_abs_err": 6.854534149169922e-07,
+      "grad_rel_max_err": {
+        "means": 4.018906736291683e-07,
+        "scales": 2.0128487676629447e-07,
+        "quats": 5.827769768984581e-07,
+        "opacities": 3.5088447702946723e-07,
+        "sh0": 4.765801975281647e-07,
+        "shN": 4.3257136894681025e-07
+      }
+    },
+    {
+      "num_gaussians": 2000,
+      "resolution": [
+        160,
+        120
+      ],
+      "seed": 1,
+      "forward_max_abs_err": 1.1324882507324219e-06,
+      "grad_rel_max_err": {
+        "means": 3.963887138525024e-07,
+        "scales": 3.72892458244678e-07,
+        "quats": 6.979881277402455e-07,
+        "opacities": 3.738043687917525e-07,
+        "sh0": 7.94373704593454e-07,
+        "shN": 5.93113156810432e-07
+      }
+    },
+    {
+      "num_gaussians": 20000,
+      "resolution": [
+        320,
+        240
+      ],
+      "seed": 2,
+      "forward_max_abs_err": 6.079673767089844e-06,
+      "grad_rel_max_err": {
+        "means": 3.838775683107087e-06,
+        "scales": 2.0989127733628266e-06,
+        "quats": 9.406727485838928e-07,
+        "opacities": 1.7110060070990585e-06,
+        "sh0": 6.595826675948047e-07,
+        "shN": 6.410833748304867e-07
+      }
+    }
+  ],
+  "worst_grad_rel_err": 3.838775683107087e-06,
+  "worst_forward_abs_err": 6.079673767089844e-06
+}

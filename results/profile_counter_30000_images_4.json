@@ -1,0 +1,23 @@
+{
+  "ply": "outputs/counter_cuda_30000_images_4/point_cloud.ply",
+  "num_gaussians": 905235,
+  "resolution": [
+    779,
+    519
+  ],
+  "gpu": "Tesla V100-PCIE-16GB",
+  "backends": {
+    "cuda": {
+      "forward_ms": 5.358028411865234,
+      "forward_backward_ms": 11.166906356811523
+    },
+    "cuda_raster": {
+      "forward_ms": 21.192550659179688,
+      "forward_backward_ms": 118.96370649337769
+    },
+    "gsplat": {
+      "forward_ms": 5.081069469451904,
+      "forward_backward_ms": 9.965956211090088
+    }
+  }
+}

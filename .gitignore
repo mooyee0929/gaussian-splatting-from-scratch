@@ -1,0 +1,8 @@
+data/
+outputs/
+build/
+*.egg-info/
+__pycache__/
+*.so
+.pytest_cache/
+results/logs/
