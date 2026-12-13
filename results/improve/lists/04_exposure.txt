@@ -1,0 +1,10 @@
+# Exposure compensation (outdoor scenes only), on top of the baseline
+expo_bicycle_s0 | bicycle | --iters 7000 --backend cuda --seed 0 --exposure
+expo_garden_s0 | garden | --iters 7000 --backend cuda --seed 0 --exposure
+expo_stump_s0 | stump | --iters 7000 --backend cuda --seed 0 --exposure
+expo_bicycle_s1 | bicycle | --iters 7000 --backend cuda --seed 1 --exposure
+expo_garden_s1 | garden | --iters 7000 --backend cuda --seed 1 --exposure
+expo_stump_s1 | stump | --iters 7000 --backend cuda --seed 1 --exposure
+expo_bicycle_s2 | bicycle | --iters 7000 --backend cuda --seed 2 --exposure
+expo_garden_s2 | garden | --iters 7000 --backend cuda --seed 2 --exposure
+expo_stump_s2 | stump | --iters 7000 --backend cuda --seed 2 --exposure

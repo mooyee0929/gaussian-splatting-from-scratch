@@ -42,6 +42,8 @@ class TrainConfig:
     adam: str = "torch"              # "torch", "fused" (torch fused=True) or "selective"
     ssim_impl: str = "torch"         # "torch" or "fused" (CUDA kernel, same values)
     sh_split: bool = False           # skip concatenating sh0/shN each step (same values)
+    exposure: bool = False           # per-training-image affine colour correction (train only)
+    lr_exposure: float = 1e-3
 
 
 def make_optimizer(model: GaussianModel, cfg: TrainConfig, extent: float) -> torch.optim.Adam:
@@ -90,6 +92,13 @@ def train(scene: Scene, cfg: TrainConfig, out_dir: Path | None = None, device: s
     loss_fn = gs_loss_fused if cfg.ssim_impl == "fused" else gs_loss
     train_cams_dev = [c.to(device) for c in scene.train_cams] if cfg.filter3d else None
     filt = compute_filter3d(model.means.detach(), train_cams_dev) if cfg.filter3d else None
+    # Exposure compensation: image_i' = (I + A_i) image + b_i, A_i and b_i learned per training
+    # image and initialised to zero; test views are rendered without it (no test-time fitting).
+    expo = expo_opt = None
+    if cfg.exposure:
+        expo = torch.zeros(len(scene.train_cams), 12, device=device, requires_grad=True)
+        expo_opt = torch.optim.Adam([expo], lr=cfg.lr_exposure)
+        eye = torch.eye(3, device=device)
     torch.cuda.synchronize()
     t0 = time.time()
     for it in range(1, cfg.iters + 1):
@@ -103,8 +112,14 @@ def train(scene: Scene, cfg: TrainConfig, out_dir: Path | None = None, device: s
                 g["lr"] = means_lr(it, cfg, scene.extent)
         degree = min(cfg.sh_degree, (it - 1) // cfg.sh_every)
         out = render_view(model, cam, degree, bg, cfg.backend, render_options(cfg, filt))
-        loss = loss_fn(out.image, gt, cfg.lambda_ssim)
+        img = out.image
+        if expo is not None:
+            img = (img @ (eye + expo[i, :9].view(3, 3)).T + expo[i, 9:]).contiguous()
+        loss = loss_fn(img, gt, cfg.lambda_ssim)
         loss.backward()
+        if expo_opt is not None:
+            expo_opt.step()
+            expo_opt.zero_grad(set_to_none=True)
         if it < cfg.densify.stop:
             dens.accumulate(out.means2d, out.radii, cam.width, cam.height, absgrad=out.absgrad)
         if cfg.adam == "selective":
@@ -186,12 +201,13 @@ def main(argv=None) -> None:
     g.add_argument("--adam", default="torch", choices=["torch", "fused", "selective"])
     g.add_argument("--ssim", default="torch", choices=["torch", "fused"])
     g.add_argument("--sh-split", action="store_true")
+    g.add_argument("--exposure", action="store_true")
     args = ap.parse_args(argv)
 
     cfg = TrainConfig(iters=args.iters, backend=args.backend, seed=args.seed,
                       alpha_max=args.alpha_max, bbox=args.bbox, absgrad=args.absgrad,
                       filter3d=args.filter3d, adam=args.adam, ssim_impl=args.ssim,
-                      sh_split=args.sh_split)
+                      sh_split=args.sh_split, exposure=args.exposure)
     if args.grad_threshold is not None:
         cfg.densify.grad_threshold = args.grad_threshold
     if args.densify_stop is not None:
