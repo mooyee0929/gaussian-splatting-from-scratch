@@ -51,16 +51,20 @@ Gaussian i is composited iff the inclusive product of `(1 - alpha)` up to i is s
 1. `count_tiles_kernel`: number of tiles each Gaussian touches; `cumsum` gives offsets.
 2. `duplicate_kernel`: one 64-bit key per (tile, Gaussian): tile id in the high 32 bits, the
    float bits of the (positive) depth in the low 32 bits. Values are Gaussian ids.
-3. `torch::sort(stable)`: one radix sort orders by tile, then depth, then Gaussian id
-   (the same tie-break as the reference's stable sort).
+3. `cub::DeviceRadixSort::SortPairs` over the low `32 + ceil(log2(tiles))` key bits only:
+   one stable LSD radix sort orders by tile, then depth, then Gaussian id (the same
+   tie-break as the reference's stable sort).
 4. `tile_ranges_kernel`: start/end of every tile's slice of the sorted list.
 5. `render_forward_kernel`: one 16x16 block per tile; Gaussians are loaded into shared memory
-   256 at a time; the block exits early once every pixel is saturated. Per pixel it stores
+   256 at a time (position, conic, opacity, colour); the block exits early once every pixel is saturated. Per pixel it stores
    the final transmittance and the index of the last composited Gaussian.
 6. `render_backward_kernel`: walks the same list back to front, recovering transmittance by
-   division and the colour of everything behind with a running sum. All lanes of a warp
-   visit the same Gaussian at each step, so gradients are summed with warp shuffles and
-   written with one `atomicAdd` per warp instead of one per pixel.
+   division and the colour of everything behind with a running sum. It starts at the
+   furthest Gaussian that any pixel of the tile composited (a block-wide max of the stored
+   last-contributor index), skipping the occluded tail. All lanes of a warp visit the same
+   Gaussian at each step, so gradients are summed with warp shuffles, the 8 warps of a tile
+   add into shared memory, and each tile writes one global `atomicAdd` per Gaussian and
+   value per batch instead of one per pixel.
 
 ## CUDA projection (`gs/csrc/projection.cu`)
 

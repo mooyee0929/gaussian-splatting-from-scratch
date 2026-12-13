@@ -1,0 +1,24 @@
+{
+  "backend": "cuda",
+  "num_gaussians": 1572496,
+  "gpu": "Tesla V100-PCIE-16GB",
+  "resolution": [
+    1297,
+    840
+  ],
+  "ms": {
+    "project_fwd": 3.405957341194153,
+    "raster_fwd": 3.7668863773345946,
+    "loss_fwd": 4.429789876937866,
+    "backward": 216.79356689453124,
+    "adam": 8.33963410059611,
+    "total": 236.73583459059395,
+    "loss_fwd_bwd_only": 214.284912109375,
+    "full_step": {
+      "cuda": 239.9425048828125,
+      "gsplat": 237.4519775390625
+    }
+  },
+  "visible": 477496,
+  "tile_pairs": 2232718
+}

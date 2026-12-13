@@ -6,6 +6,7 @@
 #include <ATen/cuda/CUDAContext.h>
 #include <c10/cuda/CUDAGuard.h>
 #include <cuda_runtime.h>
+#include <cub/cub.cuh>
 
 #include <vector>
 
@@ -14,6 +15,7 @@ namespace {
 constexpr int TILE = 16;
 constexpr int BLOCK = TILE * TILE;
 constexpr int CH = 3;
+constexpr int NG = 9;   // gradient values per Gaussian: colour 3, mean 2, conic 3, opacity 1
 constexpr float ALPHA_MIN = 1.0f / 255.0f;
 constexpr float ALPHA_MAX = 0.99f;
 constexpr float T_MIN = 1e-4f;
@@ -100,9 +102,9 @@ __global__ void render_forward_kernel(const int2* __restrict__ ranges,
     const int rounds = (range.y - range.x + BLOCK - 1) / BLOCK;
     int to_do = range.y - range.x;
 
-    __shared__ int s_id[BLOCK];
     __shared__ float2 s_xy[BLOCK];
     __shared__ float4 s_co[BLOCK];
+    __shared__ float s_col[BLOCK * CH];
 
     bool done = !inside;
     float T = 1.0f;
@@ -114,9 +116,10 @@ __global__ void render_forward_kernel(const int2* __restrict__ ranges,
         const int k = range.x + r * BLOCK + tr;
         if (k < range.y) {
             const int g = point_list[k];
-            s_id[tr] = g;
             s_xy[tr] = means2d[g];
             s_co[tr] = make_float4(conics[3 * g], conics[3 * g + 1], conics[3 * g + 2], opacities[g]);
+#pragma unroll
+            for (int c = 0; c < CH; ++c) s_col[CH * tr + c] = colors[CH * g + c];
         }
         __syncthreads();
         const int n = min(BLOCK, to_do);
@@ -135,9 +138,8 @@ __global__ void render_forward_kernel(const int2* __restrict__ ranges,
                 continue;
             }
             const float w = alpha * T;
-            const int g = s_id[j];
 #pragma unroll
-            for (int c = 0; c < CH; ++c) acc[c] += colors[CH * g + c] * w;
+            for (int c = 0; c < CH; ++c) acc[c] += s_col[CH * j + c] * w;
             T = test_T;
             last = contributor;
         }
@@ -185,18 +187,27 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
     const float2 pix = {px + 0.5f, py + 0.5f};
 
     const int2 range = ranges[tile];
-    const int rounds = (range.y - range.x + BLOCK - 1) / BLOCK;
-    int to_do = range.y - range.x;
 
     __shared__ int s_id[BLOCK];
     __shared__ float2 s_xy[BLOCK];
     __shared__ float4 s_co[BLOCK];
     __shared__ float s_col[BLOCK * CH];
+    __shared__ float s_grad[BLOCK * NG];   // per-Gaussian gradient sums of this tile and batch
+    __shared__ int s_max_last;
+
+    // Gaussians behind the last one any pixel of the tile composited get no gradient: start there.
+    const int last = inside ? n_contrib[p] : 0;
+    if (tr == 0) s_max_last = 0;
+    __syncthreads();
+    if (inside) atomicMax(&s_max_last, last);
+    __syncthreads();
+    const int range_end = range.x + s_max_last;
+    int to_do = s_max_last;
+    const int rounds = (to_do + BLOCK - 1) / BLOCK;
 
     const float T_final = inside ? final_T[p] : 1.0f;
     float T = T_final;
     int contributor = to_do;
-    const int last = inside ? n_contrib[p] : 0;
     float dL_dpix[CH], accum[CH] = {0.0f}, last_color[CH] = {0.0f};
     float bg_dot = 0.0f;
 #pragma unroll
@@ -209,7 +220,7 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
 
     for (int r = 0; r < rounds; ++r, to_do -= BLOCK) {
         __syncthreads();
-        const int k = range.y - 1 - (r * BLOCK + tr);
+        const int k = range_end - 1 - (r * BLOCK + tr);
         if (k >= range.x) {
             const int g = point_list[k];
             s_id[tr] = g;
@@ -218,6 +229,8 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
 #pragma unroll
             for (int c = 0; c < CH; ++c) s_col[CH * tr + c] = colors[CH * g + c];
         }
+#pragma unroll
+        for (int q = 0; q < NG; ++q) s_grad[NG * tr + q] = 0.0f;
         __syncthreads();
         const int n = min(BLOCK, to_do);
         for (int j = 0; j < n; ++j) {
@@ -231,9 +244,9 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
             const float raw = co.w * G;
             const float alpha = fminf(ALPHA_MAX, raw);
             valid = valid && power <= 0.0f && alpha >= ALPHA_MIN;
+            if (!__any_sync(0xffffffffu, valid)) continue;
 
-            float g_col[CH] = {0.0f};
-            float g_mx = 0.0f, g_my = 0.0f, g_a = 0.0f, g_b = 0.0f, g_c = 0.0f, g_o = 0.0f;
+            float v[NG] = {0.0f};   // colour (3), mean (2), conic (3), opacity (1)
             if (valid) {
                 T = T / (1.0f - alpha);
                 const float w = alpha * T;
@@ -244,42 +257,42 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
                     accum[c] = last_alpha * last_color[c] + (1.0f - last_alpha) * accum[c];
                     last_color[c] = col;
                     dL_dalpha += (col - accum[c]) * dL_dpix[c];
-                    g_col[c] = w * dL_dpix[c];
+                    v[c] = w * dL_dpix[c];
                 }
                 dL_dalpha *= T;
                 last_alpha = alpha;
                 dL_dalpha += T_final / (1.0f - alpha) * (dL_dA - bg_dot);
                 if (raw <= ALPHA_MAX) {  // the clamp at 0.99 has zero gradient
-                    g_o = G * dL_dalpha;
                     const float dL_dG = co.w * dL_dalpha;
                     const float gdx = G * dx, gdy = G * dy;
-                    g_mx = dL_dG * (-gdx * co.x - gdy * co.y);
-                    g_my = dL_dG * (-gdy * co.z - gdx * co.y);
-                    g_a = -0.5f * gdx * dx * dL_dG;
-                    g_b = -gdx * dy * dL_dG;
-                    g_c = -0.5f * gdy * dy * dL_dG;
+                    v[3] = dL_dG * (-gdx * co.x - gdy * co.y);
+                    v[4] = dL_dG * (-gdy * co.z - gdx * co.y);
+                    v[5] = -0.5f * gdx * dx * dL_dG;
+                    v[6] = -gdx * dy * dL_dG;
+                    v[7] = -0.5f * gdy * dy * dL_dG;
+                    v[8] = G * dL_dalpha;
                 }
             }
-            if (!__any_sync(0xffffffffu, valid)) continue;
 #pragma unroll
-            for (int c = 0; c < CH; ++c) g_col[c] = warp_sum(g_col[c]);
-            g_mx = warp_sum(g_mx);
-            g_my = warp_sum(g_my);
-            g_a = warp_sum(g_a);
-            g_b = warp_sum(g_b);
-            g_c = warp_sum(g_c);
-            g_o = warp_sum(g_o);
+            for (int q = 0; q < NG; ++q) v[q] = warp_sum(v[q]);
             if (lane == 0) {
-                const int g = s_id[j];
 #pragma unroll
-                for (int c = 0; c < CH; ++c) atomicAdd(&d_colors[CH * g + c], g_col[c]);
-                atomicAdd(&d_means2d[2 * g], g_mx);
-                atomicAdd(&d_means2d[2 * g + 1], g_my);
-                atomicAdd(&d_conics[3 * g], g_a);
-                atomicAdd(&d_conics[3 * g + 1], g_b);
-                atomicAdd(&d_conics[3 * g + 2], g_c);
-                atomicAdd(&d_opacities[g], g_o);
+                for (int q = 0; q < NG; ++q) atomicAdd(&s_grad[NG * j + q], v[q]);  // shared memory
             }
+        }
+        __syncthreads();
+        // One global atomicAdd per Gaussian (and value) per tile and batch.
+        if (tr < n) {
+            const int g = s_id[tr];
+            const float* sg = s_grad + NG * tr;
+#pragma unroll
+            for (int c = 0; c < CH; ++c) if (sg[c] != 0.0f) atomicAdd(&d_colors[CH * g + c], sg[c]);
+            if (sg[3] != 0.0f) atomicAdd(&d_means2d[2 * g], sg[3]);
+            if (sg[4] != 0.0f) atomicAdd(&d_means2d[2 * g + 1], sg[4]);
+            if (sg[5] != 0.0f) atomicAdd(&d_conics[3 * g], sg[5]);
+            if (sg[6] != 0.0f) atomicAdd(&d_conics[3 * g + 1], sg[6]);
+            if (sg[7] != 0.0f) atomicAdd(&d_conics[3 * g + 2], sg[7]);
+            if (sg[8] != 0.0f) atomicAdd(&d_opacities[g], sg[8]);
         }
     }
 }
@@ -334,9 +347,20 @@ std::vector<torch::Tensor> rasterize_forward(torch::Tensor means2d, torch::Tenso
             n, reinterpret_cast<const float2*>(means2d.data_ptr<float>()), radii.data_ptr<int>(),
             depths.data_ptr<float>(), offsets.data_ptr<int64_t>(), tw, th,
             keys.data_ptr<int64_t>(), values.data_ptr<int>());
-        auto sorted = torch::sort(keys, /*stable=*/true, /*dim=*/0, /*descending=*/false);
-        auto sorted_keys = std::get<0>(sorted).contiguous();
-        point_list = values.index_select(0, std::get<1>(sorted)).contiguous();
+        TORCH_CHECK(m < (int64_t(1) << 31), "too many (tile, Gaussian) pairs: ", m);
+        // LSD radix sort (stable) over only the bits in use: 32 depth bits + tile id bits.
+        int tile_bits = 0;
+        while ((1 << tile_bits) < tw * th) ++tile_bits;
+        auto sorted_keys = torch::empty_like(keys);
+        auto u64 = [](torch::Tensor& t) { return reinterpret_cast<unsigned long long*>(t.data_ptr<int64_t>()); };
+        size_t temp_bytes = 0;
+        cub::DeviceRadixSort::SortPairs(nullptr, temp_bytes, u64(keys), u64(sorted_keys),
+                                        values.data_ptr<int>(), point_list.data_ptr<int>(),
+                                        static_cast<int>(m), 0, 32 + tile_bits, stream);
+        auto temp = torch::empty({static_cast<int64_t>(temp_bytes)}, means2d.options().dtype(torch::kUInt8));
+        cub::DeviceRadixSort::SortPairs(temp.data_ptr(), temp_bytes, u64(keys), u64(sorted_keys),
+                                        values.data_ptr<int>(), point_list.data_ptr<int>(),
+                                        static_cast<int>(m), 0, 32 + tile_bits, stream);
         tile_ranges_kernel<<<static_cast<unsigned>((m + 255) / 256), 256, 0, stream>>>(
             m, sorted_keys.data_ptr<int64_t>(), reinterpret_cast<int2*>(ranges.data_ptr<int>()));
     }

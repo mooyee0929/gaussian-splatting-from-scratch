@@ -63,6 +63,7 @@ def render_view(model, cam, sh_degree, bg, backend):
 def train(scene: Scene, cfg: TrainConfig, out_dir: Path | None = None, device: str = "cuda",
           log=print) -> tuple[GaussianModel, dict]:
     torch.manual_seed(cfg.seed)
+    torch.backends.cudnn.benchmark = True
     model = GaussianModel.from_points(scene.points.to(device), scene.colors.to(device), cfg.sh_degree)
     opt = make_optimizer(model, cfg, scene.extent)
     dens = Densifier(cfg.densify, scene.extent, model.num, torch.device(device))
