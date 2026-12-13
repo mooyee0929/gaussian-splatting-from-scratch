@@ -64,3 +64,18 @@ def test_full_render_gradient_parity():
         grads.append({k: getattr(model, k).grad for k in ("means", "scales", "quats", "opacities", "sh0", "shN")})
     for k in grads[0]:
         assert _rel(grads[1][k], grads[0][k]) < 2e-3, f"{k}: {_rel(grads[1][k], grads[0][k]):.2e}"
+
+
+def test_gsplat_paper_radii_match_ours():
+    """With paper-style radii recomputed from gsplat's conics, visibility matches ours."""
+    pytest.importorskip("gsplat")
+    from gs.gsplat_backend import render_gsplat
+    cam = make_camera(96, 72, device="cuda")
+    s = random_scene(1500, device="cuda", seed=12, sh_degree=3)
+    model = GaussianModel(s["means"].clone(), torch.log(s["scales"]), s["quats"].clone(),
+                          torch.logit(s["opacities"]), s["sh"][:, :1].clone(), s["sh"][:, 1:].clone(), 3)
+    ours = render(model, cam, 3, backend="cuda")
+    theirs = render_gsplat(model, cam, 3)
+    agree = (ours.radii == theirs.radii).float().mean().item()
+    assert agree > 0.99, agree
+    assert torch.allclose(ours.image, theirs.image, atol=2e-2)

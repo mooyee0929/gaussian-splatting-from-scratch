@@ -5,7 +5,7 @@ import torch
 
 from .camera import Camera
 from .model import GaussianModel, RenderOutput
-from .projection import NEAR_PLANE
+from .projection import NEAR_PLANE, tile_rect
 
 
 def render_gsplat(model: GaussianModel, cam: Camera, sh_degree: int,
@@ -25,10 +25,30 @@ def render_gsplat(model: GaussianModel, cam: Camera, sh_degree: int,
     means2d = meta["means2d"]
     if means2d.requires_grad:
         means2d.retain_grad()
-    radii = meta["radii"][0]
-    if radii.dim() == 2:  # gsplat >= 1.5 returns per-axis radii
-        radii = radii.max(dim=-1).values
-    return RenderOutput(img[0], alpha[0, ..., 0], _Squeezed(means2d), radii.int(), None)
+    radii = paper_radii(meta["radii"][0], meta["conics"][0], means2d[0].detach(), cam)
+    return RenderOutput(img[0], alpha[0, ..., 0], _Squeezed(means2d), radii, None)
+
+
+@torch.no_grad()
+def paper_radii(g_radii: torch.Tensor, conics: torch.Tensor, means2d: torch.Tensor,
+                cam: Camera) -> torch.Tensor:
+    """Radii as the paper (and gs/projection.py) defines them, from gsplat's own conics.
+
+    gsplat >= 1.5 returns tighter per-axis radii. The densifier uses radii for its visibility
+    count and its screen-size pruning, so feeding it gsplat's radii would change densification,
+    not rendering. Recomputing ``ceil(3 sqrt(lambda_max))`` keeps the comparison on the renderer.
+    """
+    vis = (g_radii > 0).all(dim=-1) if g_radii.dim() == 2 else g_radii > 0
+    a, b, c = conics.unbind(-1)
+    det = a * c - b * b
+    ok = vis & (det > 0)
+    det = torch.where(ok, det, torch.ones_like(det))
+    ca, cb, cc = c / det, -b / det, a / det          # 2D covariance
+    mid = 0.5 * (ca + cc)
+    lam = mid + torch.sqrt(torch.clamp_min(mid * mid - (ca * cc - cb * cb), 0.1))
+    r = torch.where(ok, torch.ceil(3.0 * torch.sqrt(lam)), torch.zeros_like(lam)).int()
+    x0, x1, y0, y1 = tile_rect(means2d, r, cam.width, cam.height)
+    return torch.where((x1 > x0) & (y1 > y0), r, torch.zeros_like(r))
 
 
 class _Squeezed:

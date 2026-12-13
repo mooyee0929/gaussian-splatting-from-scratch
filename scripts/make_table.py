@@ -66,9 +66,11 @@ def main() -> None:
         "Test views = every 8th image. Same training loop, densification and hyperparameters for",
         "every backend; only the rasterizer differs (gsplat also fuses projection and SH in CUDA).",
         "Train time includes densification and logging, not evaluation. FPS = forward render of",
-        "test views at the training resolution. LPIPS uses VGG.",
+        "test views at the training resolution, including Python overhead (varies about +-20% between nodes). LPIPS uses VGG.",
+        "Peak GB = max allocated over the run; for these runs it is set by the k-NN scale initialisation.",
+        "The 7k schedule is a compressed one (densify until 3.5k, learning-rate decay over 7k), not the paper's 30k schedule stopped at 7k.",
         "",
-        "| scene | images | WxH | iters | renderer | PSNR | SSIM | LPIPS | #Gaussians | train min | FPS | peak GB | GPU |",
+        "| scene | images | WxH | iters | renderer | PSNR | SSIM | LPIPS | #Gaussians | train min | FPS | peak GB (incl. init) | GPU |",
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     runs.sort(key=lambda r: (r["scene"], r["images"], r["iters"], r["backend"]))
