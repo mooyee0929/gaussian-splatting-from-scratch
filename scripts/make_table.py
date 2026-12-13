@@ -10,6 +10,50 @@ ROOT = Path(__file__).resolve().parent.parent
 NAMES = {"cuda": "ours (CUDA)", "ref": "ours (PyTorch ref)", "gsplat": "gsplat 1.5.3"}
 
 
+def extra_sections() -> list[str]:
+    """Overfit, gradient parity and step-profile numbers, when their JSON files exist."""
+    lines: list[str] = []
+    over = sorted((ROOT / "results").glob("overfit_*.json"))
+    if over:
+        lines += ["", "## M1: single-image overfit", "",
+                  "Random Gaussians fit to one photo through a fixed camera, no densification.", "",
+                  "| renderer | WxH | Gaussians | iters | PSNR | SSIM | ms / iter | GPU |", "|---|---|---|---|---|---|---|---|"]
+        for f in over:
+            r = json.loads(f.read_text())
+            lines.append(f"| {NAMES.get(r['backend'], r['backend'])} | {r['resolution'][0]}x{r['resolution'][1]} "
+                         f"| {r['num_gaussians']} | {r['iters']} | {r['psnr']:.2f} | {r['ssim']:.4f} "
+                         f"| {r['ms_per_iter']:.1f} | {r['gpu'].replace('Tesla ', '')} |")
+    gp = ROOT / "results/grad_parity.json"
+    if gp.exists():
+        r = json.loads(gp.read_text())
+        lines += ["", "## M3: CUDA vs PyTorch-autograd gradients", "",
+                  f"Full render (projection, SH degree 3, rasterization), float32, {r['gpu'].replace('Tesla ', '')}. "
+                  "Max |cuda - ref| / max |ref| per parameter.", "",
+                  "| Gaussians | WxH | forward max abs err | means | scales | quats | opacities | sh0 | shN |",
+                  "|---|---|---|---|---|---|---|---|---|"]
+        for c in r["cases"]:
+            g = c["grad_rel_max_err"]
+            lines.append(f"| {c['num_gaussians']} | {c['resolution'][0]}x{c['resolution'][1]} "
+                         f"| {c['forward_max_abs_err']:.1e} | " + " | ".join(f"{g[k]:.1e}" for k in
+                         ("means", "scales", "quats", "opacities", "sh0", "shN")) + " |")
+    profs = sorted((ROOT / "results").glob("profile_step_*.json"))
+    if profs:
+        lines += ["", "## Training-step profile (ms)", "",
+                  "Trained model, train views, CUDA events. `full step` = render + loss + backward + "
+                  "densification statistics + Adam.", "",
+                  "| file | Gaussians | WxH | render fwd+bwd | loss fwd+bwd | full step (ours) | full step (gsplat) |",
+                  "|---|---|---|---|---|---|---|"]
+        for f in profs:
+            r = json.loads(f.read_text())
+            ms = r["ms"]
+            fs = ms.get("full_step", {})
+            fmt = lambda v: f"{v:.1f}" if isinstance(v, (int, float)) else "-"
+            lines.append(f"| {f.name} | {r['num_gaussians'] / 1e6:.2f}M | {r['resolution'][0]}x{r['resolution'][1]} "
+                         f"| {fmt(ms.get('render_fwd_bwd_only'))} | {fmt(ms.get('loss_fwd_bwd_only'))} "
+                         f"| {fmt(fs.get('cuda'))} | {fmt(fs.get('gsplat'))} |")
+    return lines
+
+
 def main() -> None:
     files = sorted((ROOT / "results/bench").glob("*.json"))
     runs = [json.loads(f.read_text()) for f in files]
@@ -52,6 +96,7 @@ def main() -> None:
             lines.append(f"| {images} | {iters} | {NAMES.get(b, b)} | {len(rs)} | {m('psnr'):.2f} "
                          f"| {m('ssim'):.3f} | {m('lpips'):.3f} | {m('train_time_s') / 60:.1f} "
                          f"| {m('render_fps'):.0f} |")
+    lines += extra_sections()
     out = ROOT / "results/benchmark.md"
     out.write_text("\n".join(lines) + "\n")
     print(out.read_text())
