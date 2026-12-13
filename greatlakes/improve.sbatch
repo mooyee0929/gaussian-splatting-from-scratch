@@ -31,3 +31,4 @@ PY
 for list in "$@"; do
   python scripts/run_sweep.py "$list" --keep "${KEEP:-}"
 done
+echo "ALL DONE"
