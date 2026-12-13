@@ -6,7 +6,7 @@ every backend; only the rasterizer differs (gsplat also fuses projection and SH 
 Train time includes densification and logging, not evaluation. FPS = forward render of
 test views at the training resolution, including Python overhead (varies about +-20% between nodes). LPIPS uses VGG.
 Peak GB = max allocated over the run, including the k-NN scale initialisation, which sets the peak for the 7k runs.
-One seed per run: single-scene differences of a few tenths of a dB are within run-to-run noise.
+One seed per run; run-to-run variance was not measured, so small per-scene differences are not significant evidence either way.
 The 7k schedule is a compressed one (densify until 3.5k, learning-rate decay over 7k), not the paper's 30k schedule stopped at 7k.
 
 | scene | images | WxH | iters | renderer | PSNR | SSIM | LPIPS | #Gaussians | train min | FPS | peak GB (incl. init) | GPU |
