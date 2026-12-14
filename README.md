@@ -308,10 +308,13 @@ Opening it in a browser showed three bugs, each now fixed:
 | Thin objects, such as the bicycle and the bench, were missing | Export kept the 600k *largest* Gaussians (opacity × volume), which drops the small detailed ones | Export everything by default (min opacity 0.02); `--max-count` now keeps the most opaque |
 | Zooming in hit a wall of floaters | The wheel moved the camera into the near-camera floaters that 3DGS fits for each training view | The wheel changes focal length; shift-wheel still moves the camera |
 
-<p align="center">
-  <img src="assets/viewer_before_garden.jpg" width="440" alt="Viewer before the fixes: garden looks hazy, with only 600k of the largest Gaussians">
-</p>
-<p align="center"><sub>Before the fixes: garden in the browser, with haze from the missing Jacobian clamp and detail lost to the 600k-largest export.</sub></p>
+<table align="center"><tr>
+  <td><img src="assets/viewer_before_garden.jpg" width="400" alt="Viewer before the fixes: garden looks hazy"></td>
+  <td><img src="assets/viewer_after_bicycle.jpg" width="400" alt="Viewer after the fixes: bicycle at a training camera, 4.16M Gaussians, sharp"></td>
+</tr><tr>
+  <td align="center"><sub>Before: garden, hazy, from the missing Jacobian clamp and the 600k-largest export</sub></td>
+  <td align="center"><sub>After: bicycle at training camera 1, all 4.16M Gaussians. The blurred grass at the bottom is a near-camera floater in the trained model; our CUDA renderer shows it too</sub></td>
+</tr></table>
 
 <p align="center">
   <img src="assets/viewer_sh_degree.jpg" width="100%" alt="Bonsai test view: ground truth, our renderer with SH degree 3, and with SH degree 0">
