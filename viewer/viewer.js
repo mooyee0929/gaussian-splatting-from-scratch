@@ -213,8 +213,8 @@ window.addEventListener("keydown", (e) => {
 async function fetchScene(name) {
   msg(`loading ${name} ...`);
   const [buf, cams] = await Promise.all([
-    fetch(`scenes/${name}.splat`).then((r) => r.arrayBuffer()),
-    fetch(`scenes/${name}.cameras.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch(`scenes/${name}.splat`, { cache: "no-cache" }).then((r) => r.arrayBuffer()),
+    fetch(`scenes/${name}.cameras.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]);
   load(buf);
   if (cams) { cameras = cams.cameras; cameras.up = cams.up; cameras.center = cams.center; useCamera(0); }
@@ -224,7 +224,7 @@ document.getElementById("file").addEventListener("change", async (e) => {
   const f = e.target.files[0];
   if (f) { load(await f.arrayBuffer()); cameras = []; }
 });
-fetch("scenes/index.json").then((r) => r.json()).then((list) => {
+fetch("scenes/index.json", { cache: "no-cache" }).then((r) => r.json()).then((list) => {
   const sel = document.getElementById("scene");
   for (const s of list) sel.add(new Option(s, s));
   sel.addEventListener("change", () => fetchScene(sel.value));
