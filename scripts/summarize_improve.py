@@ -25,6 +25,9 @@ RUNS = ROOT / "results/improve/runs"
 METRICS = ("psnr", "ssim", "lpips", "num_gaussians", "train_time_s")
 HIGHER_BETTER = {"psnr": True, "ssim": True, "lpips": False, "num_gaussians": False,
                  "train_time_s": False}
+# Runs whose train_time_s includes a one-off JIT build of a CUDA extension (the first run of job
+# 939262, before improve.sbatch pre-built the extensions); their accuracy is used, their time not.
+TIME_EXCLUDE = {"base_bicycle_s1", "gsplat_bicycle_s1"}
 TAG = re.compile(r"^(?P<cfg>.+)_(?P<scene>[a-z]+)_s(?P<seed>\d+)$")
 
 
@@ -35,6 +38,8 @@ def load(iters: int) -> dict:
         if not m:
             continue
         r = json.loads(f.read_text())
+        if f.stem in TIME_EXCLUDE:
+            r.pop("train_time_s", None)
         if r.get("iters") != iters or "psnr" not in r:
             continue
         data[m["cfg"]][m["scene"]][int(m["seed"])] = r
@@ -61,14 +66,15 @@ def summarize(data, ref: str, metric: str) -> list[dict]:
     for cfg in sorted(data):
         per_scene, deltas = {}, defaultdict(dict)
         for scene, seeds in data[cfg].items():
-            per_scene[scene] = np.mean([r[metric] for r in seeds.values()])
+            per_scene[scene] = np.mean([r[metric] for r in seeds.values() if metric in r])
             for sd, r in seeds.items():
-                if scene in base and sd in base[scene]:
+                if metric in r and scene in base and sd in base[scene] and metric in base[scene][sd]:
                     deltas[scene][sd] = r[metric] - base[scene][sd][metric]
         row = {"config": cfg, "metric": metric, "scenes": len(per_scene),
                "runs": sum(len(v) for v in data[cfg].values()),
                "mean": float(np.mean(list(per_scene.values())))}
         if cfg != ref and deltas:
+            deltas = {s: v for s, v in deltas.items() if v}
             scene_d = {s: np.mean(list(v.values())) for s, v in deltas.items()}
             row["paired_scenes"] = len(scene_d)
             row["paired_runs"] = sum(len(v) for v in deltas.values())

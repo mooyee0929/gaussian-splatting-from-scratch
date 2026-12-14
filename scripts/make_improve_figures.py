@@ -41,6 +41,7 @@ ACC = [
     ("mip3d", "Mip 3D filter"),
     ("exact", "speed: exact"),
     ("fast", "speed: + sparse Adam"),
+    ("expo", "exposure (outdoor)"),
 ]
 SPEED = [
     ("baseline", "baseline"),
@@ -158,29 +159,64 @@ def _frontier(pts):
     return sorted(keep, key=lambda i: pts[i][0])
 
 
+def _spread(ys, gap):
+    """Shift label y positions apart by at least ``gap`` while keeping their order."""
+    order = np.argsort(ys)
+    out = np.array(ys, dtype=float)
+    for a, b in zip(order[:-1], order[1:]):
+        if out[b] - out[a] < gap:
+            out[b] = out[a] + gap
+    return out
+
+
 def chart_pareto_time(th, theme, acc):
+    """Accuracy vs training time. Each configuration is placed at the baseline's mean plus its
+    paired mean difference (same scenes and seeds), so configurations run on a subset of scenes
+    (exposure: outdoor only) or with unequal seed counts stay comparable."""
     psnr = {r["config"]: r for r in acc["rows"]["psnr"]}
     tt = {r["config"]: r for r in acc["rows"]["train_time_s"]}
-    names = dict([("base", "baseline")] + ACC)
-    cfgs = [c for c in names if c in psnr and c in tt]
+    names = dict([("base", "baseline")] + ACC + [("expo", "exposure (outdoor)")])
+    ref = acc["ref"]
+    if ref not in psnr or ref not in tt:
+        return
+    cfgs = [c for c in names if c == ref or ("delta" in psnr.get(c, {}) and "delta" in tt.get(c, {}))]
     if len(cfgs) < 2:
         return
-    fig = _fig(th, 7.2, 4.2)
+    fig = _fig(th, 7.6, 4.4)
     ax = fig.add_subplot(111)
     _style(ax, th, grid="both")
-    pts = [(tt[c]["mean"], psnr[c]["mean"]) for c in cfgs]
+    def pos(c):
+        if c == ref:
+            return tt[c]["mean"], psnr[c]["mean"], None
+        return (tt[ref]["mean"] + tt[c]["delta"], psnr[ref]["mean"] + psnr[c]["delta"],
+                [psnr[ref]["mean"] + v for v in psnr[c]["delta_ci95"]])
+    P = {c: pos(c) for c in cfgs}
+    pts = [(P[c][0], P[c][1]) for c in cfgs]
     fr = _frontier(pts)
     ax.plot([pts[i][0] for i in fr], [pts[i][1] for i in fr], color=th["text2"], lw=1.2,
             linestyle=(0, (4, 3)), zorder=2, label="Pareto front")
-    for c, (x, yv) in zip(cfgs, pts):
+    for c in cfgs:
+        x, yv, ci = P[c]
         col = th["s"][1] if c == "gsplat" else th["s"][0]
+        if ci:
+            ax.plot([x, x], ci, color=col, lw=1.5, alpha=0.6, zorder=3)
         ax.scatter([x], [yv], s=60, color=col, edgecolors=th["surface"], linewidths=2, zorder=4)
-        ax.annotate(names[c], (x, yv), xytext=(6, 4), textcoords="offset points", fontsize=8,
-                    color=th["text"])
-    ax.set_xlabel("7k-iteration training time, mean over scenes (s)  · left is faster",
+    ys = [P[c][1] for c in cfgs]
+    gap = (max(ys) - min(ys) + 0.2) * 0.075
+    ly = _spread(ys, gap)
+    for c, l in zip(cfgs, ly):
+        x, yv, _ = P[c]
+        ax.annotate(names[c], (x, yv), xytext=(x + 6, l), textcoords="data", fontsize=8,
+                    color=th["text"], va="center",
+                    arrowprops=dict(arrowstyle="-", color=th["grid"], lw=0.8, shrinkA=0, shrinkB=4))
+    xs = [p[0] for p in pts]
+    ax.set_xlim(min(xs) - 8, max(xs) + 40)
+    ax.set_xlabel("7k-iteration training time, mean over scenes (s, V100)  · left is faster",
                   color=th["text2"], fontsize=9)
-    ax.set_ylabel("test PSNR, mean over 7 scenes × 3 seeds (dB)", color=th["text2"], fontsize=9)
+    ax.set_ylabel("test PSNR (dB): baseline mean + paired Δ", color=th["text2"], fontsize=9)
     ax.legend(loc="lower right", frameon=False, labelcolor=th["text"], fontsize=8)
+    fig.text(0.0, -0.05, "Vertical bars: 95% CI of the paired PSNR difference. Times exclude "
+             "two runs that included a one-off CUDA extension build.", color=th["text2"], fontsize=8)
     _save(fig, "improve_pareto_time", theme)
 
 
