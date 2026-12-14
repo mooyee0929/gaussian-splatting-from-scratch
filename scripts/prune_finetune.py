@@ -23,7 +23,7 @@ from pathlib import Path
 import torch
 
 from gs.data import load_colmap_scene
-from gs.export import load_ply
+from gs.export import load_ply, save_ply
 from gs.losses import gs_loss
 from gs.model import GaussianModel
 from gs.project_cuda import project_cuda
@@ -88,6 +88,9 @@ def main() -> None:
     ap.add_argument("--ratios", default="0,0.3,0.5,0.66,0.8,0.9")
     ap.add_argument("--finetune", type=int, default=3000)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--save-dir", default=None,
+                    help="write <dir>/r<ratio>/point_cloud.ply and test renders for --save-ratios")
+    ap.add_argument("--save-ratios", default="")
     a = ap.parse_args()
     scene = load_colmap_scene(a.scene, images=a.images)
     base = load_ply(a.ply)
@@ -104,7 +107,12 @@ def main() -> None:
         model = _subset(base, keep)
         ft_s = finetune(model, scene, a.finetune) if a.finetune > 0 else 0.0
         torch.cuda.reset_peak_memory_stats()
-        ev = evaluate(model, scene, cfg)
+        sd = None
+        if a.save_dir and r in [float(x) for x in a.save_ratios.split(",") if x]:
+            sd = Path(a.save_dir) / f"r{r:g}"
+            sd.mkdir(parents=True, exist_ok=True)
+            save_ply(model, sd / "point_cloud.ply")
+        ev = evaluate(model, scene, cfg, save_dir=sd / "renders" if sd else None)
         row = {"prune_ratio": r, "num_gaussians": model.num,
                "size_mb": model.num * FLOATS_PER_GAUSSIAN * 4 / 1e6,
                "finetune_iters": a.finetune, "finetune_s": ft_s,
