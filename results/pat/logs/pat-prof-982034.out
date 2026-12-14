@@ -1,0 +1,59 @@
+base 5.604648590087891 ms/step
+pat 375.28302669525146 ms/step
+USDT:2026-12-13 22:43:26 132777:132777 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-13 22:43:27 132777:132777 SyncActivityProfilerHandler.cpp:46] profiler_stop
+-------------------------------------------------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  
+                                                   Name    Self CPU %      Self CPU   CPU total %     CPU total  CPU time avg     Self CUDA   Self CUDA %    CUDA total  CUDA time avg    # of Calls  
+-------------------------------------------------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  
+    autograd::engine::evaluate_function: IndexBackward0         0.01%     120.107us         0.29%       3.650ms     405.505us       0.000us         0.00%        1.217s     135.170ms             9  
+                                         IndexBackward0         0.01%      97.112us         0.28%       3.529ms     392.159us       0.000us         0.00%        1.217s     135.170ms             9  
+                                 aten::_index_put_impl_         0.05%     687.016us         0.25%       3.103ms     344.727us        1.216s        97.71%        1.217s     135.167ms             9  
+void (anonymous namespace)::indexing_backward_kernel...         0.00%       0.000us         0.00%       0.000us       0.000us     992.060ms        79.74%     992.060ms     165.343ms             6  
+void (anonymous namespace)::indexing_backward_kernel...         0.00%       0.000us         0.00%       0.000us       0.000us     221.810ms        17.83%     221.810ms      73.937ms             3  
+autograd::engine::evaluate_function: _RasterizeBackw...         0.01%      80.293us         0.06%     695.774us     231.925us       0.000us         0.00%       9.476ms       3.159ms             3  
+                                     _RasterizeBackward         0.01%     170.105us         0.04%     516.114us     172.038us       9.374ms         0.75%       9.423ms       3.141ms             3  
+void (anonymous namespace)::render_backward_kernel<f...         0.00%       0.000us         0.00%       0.000us       0.000us       9.374ms         0.75%       9.374ms       3.125ms             3  
+                                             _Rasterize         0.06%     704.223us         0.13%       1.618ms     539.226us       3.998ms         0.32%       4.072ms       1.357ms             3  
+                                              aten::mul         0.22%       2.751ms         0.35%       4.380ms      19.212us       3.199ms         0.26%       3.199ms      14.030us           228  
+void at_cuda_detail::cub::DeviceRadixSortOnesweepKer...         0.00%       0.000us         0.00%       0.000us       0.000us       2.774ms         0.22%       2.774ms      54.390us            51  
+(anonymous namespace)::render_forward_kernel(int2 co...         0.00%       0.000us         0.00%       0.000us       0.000us       2.601ms         0.21%       2.601ms     867.085us             3  
+                                         aten::_unique2         0.02%     258.120us         0.17%       2.138ms     712.600us       1.798ms         0.14%       1.882ms     627.216us             3  
+void at::native::elementwise_kernel<128, 2, at::nati...         0.00%       0.000us         0.00%       0.000us       0.000us       1.580ms         0.13%       1.580ms      13.501us           117  
+                                            aten::copy_         0.06%     789.667us        38.13%     479.924ms       6.955ms       1.274ms         0.10%       1.274ms      18.462us            69  
+autograd::engine::evaluate_function: _ProjectBackwar...         0.00%      60.062us         0.07%     870.611us     290.204us       0.000us         0.00%       1.223ms     407.773us             3  
+                                       _ProjectBackward         0.02%     203.122us         0.06%     697.978us     232.659us       1.066ms         0.09%       1.202ms     400.669us             3  
+(anonymous namespace)::project_backward_kernel(int, ...         0.00%       0.000us         0.00%       0.000us       0.000us       1.066ms         0.09%       1.066ms     355.496us             3  
+      autograd::engine::evaluate_function: MulBackward0         0.05%     580.120us         0.19%       2.342ms      65.048us       0.000us         0.00%     984.916us      27.359us            36  
+                                            aten::index         0.07%     940.316us         0.30%       3.727ms     112.953us     908.377us         0.07%     984.406us      29.830us            33  
+void at::native::elementwise_kernel<128, 2, at::nati...         0.00%       0.000us         0.00%       0.000us       0.000us     975.130us         0.08%     975.130us      29.549us            33  
+void at::native::vectorized_elementwise_kernel<4, at...         0.00%       0.000us         0.00%       0.000us       0.000us     898.169us         0.07%     898.169us      11.976us            75  
+                                           MulBackward0         0.01%     179.110us         0.12%       1.570ms      43.620us       0.000us         0.00%     880.629us      24.462us            36  
+void at::native::index_elementwise_kernel<128, 4, at...         0.00%       0.000us         0.00%       0.000us       0.000us     841.945us         0.07%     841.945us      31.183us            27  
+void at::native::vectorized_elementwise_kernel<4, at...         0.00%       0.000us         0.00%       0.000us       0.000us     812.634us         0.07%     812.634us      15.934us            51  
+-------------------------------------------------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  
+Self CPU time total: 1.259s
+Self CUDA time total: 1.244s
+
+-------------------------------------------------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  
+                                                   Name    Self CPU %      Self CPU   CPU total %     CPU total  CPU time avg     Self CUDA   Self CUDA %    CUDA total  CUDA time avg    # of Calls  
+-------------------------------------------------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  
+                                  cudaStreamSynchronize        39.56%     497.923ms        39.56%     497.923ms      13.831ms       0.000us         0.00%       0.000us       0.000us            36  
+                                             aten::item         0.00%      48.605us        39.45%     496.534ms      20.689ms       0.000us         0.00%      33.152us       1.381us            24  
+                              aten::_local_scalar_dense         0.02%     219.758us        39.44%     496.485ms      20.687ms      33.152us         0.00%      33.152us       1.381us            24  
+autograd::engine::evaluate_function: CumprodBackward...         0.00%      60.557us        39.40%     495.956ms     165.319ms       0.000us         0.00%     298.495us      99.498us             3  
+                                       CumprodBackward0         0.00%      45.465us        39.40%     495.895ms     165.298ms       0.000us         0.00%     298.495us      99.498us             3  
+                                 aten::cumprod_backward         0.01%     115.162us        39.39%     495.846ms     165.282ms       0.000us         0.00%     298.495us      99.498us             3  
+                                            aten::copy_         0.06%     789.667us        38.13%     479.924ms       6.955ms       1.274ms         0.10%       1.274ms      18.462us            69  
+                                               aten::to         0.01%     103.003us        38.09%     479.479ms       3.262ms       0.000us         0.00%     277.407us       1.887us           147  
+                                         aten::_to_copy         0.01%     142.894us        38.09%     479.376ms      14.527ms       0.000us         0.00%     277.407us       8.406us            33  
+                                        cudaMemcpyAsync        38.04%     478.797ms        38.04%     478.797ms      12.277ms       0.000us         0.00%       0.000us       0.000us            39  
+                                  cudaDeviceSynchronize        19.62%     246.969ms        19.62%     246.969ms     123.485ms       0.000us         0.00%       0.000us       0.000us             2  
+                                       cudaLaunchKernel         0.60%       7.582ms         0.60%       7.582ms       7.728us       2.240us         0.00%       2.240us       0.002us           981  
+                                              aten::mul         0.22%       2.751ms         0.35%       4.380ms      19.212us       3.199ms         0.26%       3.199ms      14.030us           228  
+                                            aten::zeros         0.05%     602.133us         0.35%       4.372ms      97.150us       0.000us         0.00%     346.556us       7.701us            45  
+                                            aten::index         0.07%     940.316us         0.30%       3.727ms     112.953us     908.377us         0.07%     984.406us      29.830us            33  
+-------------------------------------------------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  
+Self CPU time total: 1.259s
+Self CUDA time total: 1.244s
+
+PROF DONE

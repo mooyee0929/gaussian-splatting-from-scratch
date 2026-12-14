@@ -1,0 +1,79 @@
+Tesla V100-PCIE-16GB, 16384 MiB
+gl1002.arc-ts.umich.edu
+commit 181e458
+.....                                                                    [100%]
+5 passed in 8.75s
+12 runs listed, 12 to do
+=== [1/12] base_garden_s0 00:43:43: --iters 7000 --backend cuda --seed 0
+  warnings.warn(msg)
+
+{"scene": "garden", "images": "images_4", "backend": "cuda", "iters": 7000, "resolution": [1297, 840], "num_train_views": 161, "num_gaussians": 1581914, "train_time_s": 206.49688124656677, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 4.562413568, "psnr": 25.494478940963745, "ssim": 0.7771059051156044, "lpips": 0.2890782045821349, "render_fps": 133.83065937151517, "num_test_views": 24, "lpips_net": "vgg"}
+{"SP": 0.02721354411447726, "SE": 0.02040935209641854, "TPE1_G": 0.011367066140383183, "TPE1_P": 0.014658277053822043, "TPE7_G": 0.029458580066590277, "TPE7_P": 0.03286197910417024, "valid1": 0.8003745758812563, "valid7": 0.6812060644773588, "top1": 0.08553248888633065, "frags_per_px": 45.90495652067411, "R_adj": 0.0730050985196179, "gap1": -0.0032912109134388603, "gap7": -0.003403399037579965, "gpp_max_abs_err": 0.0, "frames": 300, "scale": 0.5, "width": 648, "height": 420, "num_gaussians": 1581914, "eval_time_s": 19.896044731140137}
+--- base_garden_s0 train 240 s, eval 29 s
+=== [2/12] base_garden_s1 00:48:12: --iters 7000 --backend cuda --seed 1
+  warnings.warn(msg)
+
+{"scene": "garden", "images": "images_4", "backend": "cuda", "iters": 7000, "resolution": [1297, 840], "num_train_views": 161, "num_gaussians": 1544738, "train_time_s": 202.7170283794403, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 4.562413568, "psnr": 25.46877686182658, "ssim": 0.7763018930951754, "lpips": 0.2897460584839185, "render_fps": 136.69130667542842, "num_test_views": 24, "lpips_net": "vgg"}
+{"SP": 0.02728596828055621, "SE": 0.02036345809077223, "TPE1_G": 0.010976694433959232, "TPE1_P": 0.01419532600553538, "TPE7_G": 0.02531992337883335, "TPE7_P": 0.027869286704553315, "valid1": 0.8167431210993126, "valid7": 0.698895221703673, "top1": 0.0840638904229939, "frags_per_px": 44.573419912306484, "R_adj": 0.07390663301598543, "gap1": -0.003218631571576149, "gap7": -0.002549363325719964, "gpp_max_abs_err": 0.0, "frames": 300, "scale": 0.5, "width": 648, "height": 420, "num_gaussians": 1544738, "eval_time_s": 18.715166091918945}
+--- base_garden_s1 train 231 s, eval 28 s
+=== [3/12] base_garden_s2 00:52:31: --iters 7000 --backend cuda --seed 2
+  warnings.warn(msg)
+
+{"scene": "garden", "images": "images_4", "backend": "cuda", "iters": 7000, "resolution": [1297, 840], "num_train_views": 161, "num_gaussians": 1566047, "train_time_s": 203.37452602386475, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 4.562413568, "psnr": 25.555387099583943, "ssim": 0.7786046912272772, "lpips": 0.28905093918244046, "render_fps": 135.07541371691102, "num_test_views": 24, "lpips_net": "vgg"}
+{"SP": 0.027403628659188547, "SE": 0.020262762320538363, "TPE1_G": 0.011208850099241056, "TPE1_P": 0.014467804577438329, "TPE7_G": 0.026918314601460547, "TPE7_P": 0.029811105263508754, "valid1": 0.8108943834352653, "valid7": 0.6918781081291094, "top1": 0.0841941650506805, "frags_per_px": 44.4915100186165, "R_adj": 0.07405583468980759, "gap1": -0.003258954478197273, "gap7": -0.002892790662048207, "gpp_max_abs_err": 0.0, "frames": 300, "scale": 0.5, "width": 648, "height": 420, "num_gaussians": 1566047, "eval_time_s": 18.92487335205078}
+--- base_garden_s2 train 232 s, eval 28 s
+=== [4/12] base_counter_s0 00:56:52: --iters 7000 --backend cuda --seed 0
+  warnings.warn(msg)
+
+{"scene": "counter", "images": "images_4", "backend": "cuda", "iters": 7000, "resolution": [779, 519], "num_train_views": 210, "num_gaussians": 483528, "train_time_s": 94.55694127082825, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 5.120612352, "psnr": 26.694771194458006, "ssim": 0.8766169309616089, "lpips": 0.23018796493609747, "render_fps": 319.64116646786874, "num_test_views": 30, "lpips_net": "vgg"}
+{"SP": 0.018532394811535957, "SE": 0.015983680731927356, "TPE1_G": 0.008686371362553192, "TPE1_P": 0.010298500345228707, "TPE7_G": 0.021714136616824423, "TPE7_P": 0.022851930089192847, "valid1": 0.9320669863933704, "valid7": 0.7665058066175409, "top1": 0.10669413956578301, "frags_per_px": 77.60332268244576, "R_adj": 0.07828981054601536, "gap1": -0.0016121289826755147, "gap7": -0.0011377934723684237, "gpp_max_abs_err": 0.0, "frames": 300, "scale": 0.5, "width": 390, "height": 260, "num_gaussians": 483528, "eval_time_s": 10.098471879959106}
+--- base_counter_s0 train 115 s, eval 16 s
+=== [5/12] base_counter_s1 00:59:03: --iters 7000 --backend cuda --seed 1
+  warnings.warn(msg)
+
+{"scene": "counter", "images": "images_4", "backend": "cuda", "iters": 7000, "resolution": [779, 519], "num_train_views": 210, "num_gaussians": 484548, "train_time_s": 94.0862329006195, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 5.120612352, "psnr": 26.669165229797365, "ssim": 0.8767300009727478, "lpips": 0.23103950768709183, "render_fps": 320.81920998460777, "num_test_views": 30, "lpips_net": "vgg"}
+{"SP": 0.01844086777418852, "SE": 0.015803721724078058, "TPE1_G": 0.008639094681419856, "TPE1_P": 0.010256777744877299, "TPE7_G": 0.021764151828542147, "TPE7_P": 0.022976293821806368, "valid1": 0.9277440319491868, "valid7": 0.7674417757008174, "top1": 0.10792438577740472, "frags_per_px": 76.20192909270217, "R_adj": 0.08184987428552437, "gap1": -0.0016176830634574424, "gap7": -0.0012121419932642208, "gpp_max_abs_err": 0.0, "frames": 300, "scale": 0.5, "width": 390, "height": 260, "num_gaussians": 484548, "eval_time_s": 9.698793888092041}
+--- base_counter_s1 train 114 s, eval 16 s
+=== [6/12] base_counter_s2 01:01:12: --iters 7000 --backend cuda --seed 2
+  warnings.warn(msg)
+
+{"scene": "counter", "images": "images_4", "backend": "cuda", "iters": 7000, "resolution": [779, 519], "num_train_views": 210, "num_gaussians": 474817, "train_time_s": 93.87278151512146, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 5.120612352, "psnr": 26.627618916829427, "ssim": 0.8755006730556488, "lpips": 0.23048208504915238, "render_fps": 318.11189979015757, "num_test_views": 30, "lpips_net": "vgg"}
+{"SP": 0.018450348771934126, "SE": 0.015853803033630053, "TPE1_G": 0.00879983886777358, "TPE1_P": 0.010411244001002814, "TPE7_G": 0.022682728150170552, "TPE7_P": 0.02390759548631637, "valid1": 0.9261549077305108, "valid7": 0.7628197743468088, "top1": 0.10704568913161631, "frags_per_px": 76.1388150887574, "R_adj": 0.07768543920878979, "gap1": -0.0016114051332292347, "gap7": -0.001224867336145817, "gpp_max_abs_err": 0.0, "frames": 300, "scale": 0.5, "width": 390, "height": 260, "num_gaussians": 474817, "eval_time_s": 9.621356725692749}
+--- base_counter_s2 train 114 s, eval 16 s
+=== [7/12] pat1.0_garden_s0 01:03:21: --iters 7000 --backend cuda --seed 0 --pat-lambda 1.0
+  warnings.warn(msg)
+
+{"scene": "garden", "images": "images_4", "backend": "cuda", "iters": 7000, "resolution": [1297, 840], "num_train_views": 161, "num_gaussians": 1518879, "train_time_s": 258.91708517074585, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 4.562413568, "psnr": 24.88548509279887, "ssim": 0.7495080480972925, "lpips": 0.32085345933834714, "render_fps": 139.82634653113348, "num_test_views": 24, "lpips_net": "vgg"}
+{"SP": 0.011522132538906906, "SE": 0.008315746074852843, "TPE1_G": 0.013124585403970452, "TPE1_P": 0.014306886429995, "TPE7_G": 0.041291500531034926, "TPE7_P": 0.04279984509546871, "valid1": 0.5929674880959118, "valid7": 0.46617433714540035, "top1": 0.1371612093112345, "frags_per_px": 37.93347648442093, "R_adj": 0.0651359553625126, "gap1": -0.0011823010260245473, "gap7": -0.0015083445644337862, "gpp_max_abs_err": 0.0, "frames": 300, "scale": 0.5, "width": 648, "height": 420, "num_gaussians": 1518879, "eval_time_s": 21.473371505737305}
+--- pat1.0_garden_s0 train 287 s, eval 31 s
+=== [8/12] pat1.0_garden_s1 01:08:39: --iters 7000 --backend cuda --seed 1 --pat-lambda 1.0
+  warnings.warn(msg)
+
+{"scene": "garden", "images": "images_4", "backend": "cuda", "iters": 7000, "resolution": [1297, 840], "num_train_views": 161, "num_gaussians": 1512797, "train_time_s": 256.3210599422455, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 4.562413568, "psnr": 24.864090998967487, "ssim": 0.748847688237826, "lpips": 0.32136034096280736, "render_fps": 144.18014980171398, "num_test_views": 24, "lpips_net": "vgg"}
+{"SP": 0.011514777140100066, "SE": 0.00820470709198465, "TPE1_G": 0.012699399563954227, "TPE1_P": 0.013858807724853822, "TPE7_G": 0.03873871044855412, "TPE7_P": 0.04015122442059729, "valid1": 0.609271010228224, "valid7": 0.4879695352626173, "top1": 0.13714756404919945, "frags_per_px": 36.15000560944542, "R_adj": 0.06909892592346345, "gap1": -0.0011594081608995947, "gap7": -0.0014125139720431723, "gpp_max_abs_err": 0.0, "frames": 300, "scale": 0.5, "width": 648, "height": 420, "num_gaussians": 1512797, "eval_time_s": 16.648020267486572}
+--- pat1.0_garden_s1 train 287 s, eval 26 s
+=== [9/12] pat1.0_garden_s2 01:13:53: --iters 7000 --backend cuda --seed 2 --pat-lambda 1.0
+  warnings.warn(msg)
+
+{"scene": "garden", "images": "images_4", "backend": "cuda", "iters": 7000, "resolution": [1297, 840], "num_train_views": 161, "num_gaussians": 1523803, "train_time_s": 263.4077172279358, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 4.562413568, "psnr": 24.907581965128582, "ssim": 0.7516706933577856, "lpips": 0.3201925978064537, "render_fps": 140.53847798807695, "num_test_views": 24, "lpips_net": "vgg"}
+{"SP": 0.011521218497193977, "SE": 0.008160071422656377, "TPE1_G": 0.012965504338584816, "TPE1_P": 0.014154985528376988, "TPE7_G": 0.03929032324111625, "TPE7_P": 0.040740236461366694, "valid1": 0.5965426265196657, "valid7": 0.4740275825335555, "top1": 0.139056198841984, "frags_per_px": 37.32815907309426, "R_adj": 0.06728020965157688, "gap1": -0.0011894811897921725, "gap7": -0.001449913220250447, "gpp_max_abs_err": 0.0, "frames": 300, "scale": 0.5, "width": 648, "height": 420, "num_gaussians": 1523803, "eval_time_s": 16.959095001220703}
+--- pat1.0_garden_s2 train 291 s, eval 26 s
+=== [10/12] pat1.0_counter_s0 01:19:10: --iters 7000 --backend cuda --seed 0 --pat-lambda 1.0
+  warnings.warn(msg)
+
+{"scene": "counter", "images": "images_4", "backend": "cuda", "iters": 7000, "resolution": [779, 519], "num_train_views": 210, "num_gaussians": 493363, "train_time_s": 154.37231278419495, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 5.120612352, "psnr": 25.974336369832358, "ssim": 0.8637650370597839, "lpips": 0.24250316123167673, "render_fps": 325.43197319956755, "num_test_views": 30, "lpips_net": "vgg"}
+{"SP": 0.00881586989923614, "SE": 0.006749781278582911, "TPE1_G": 0.009570364986723881, "TPE1_P": 0.010219638382262211, "TPE7_G": 0.026166400833897395, "TPE7_P": 0.02673693897508799, "valid1": 0.8809335568676824, "valid7": 0.6991594084729887, "top1": 0.1494000843397931, "frags_per_px": 56.339509303090075, "R_adj": 0.07860554530026054, "gap1": -0.0006492733955383301, "gap7": -0.0005705381411905963, "gpp_max_abs_err": 0.0, "frames": 300, "scale": 0.5, "width": 390, "height": 260, "num_gaussians": 493363, "eval_time_s": 9.378120183944702}
+--- pat1.0_counter_s0 train 174 s, eval 15 s
+=== [11/12] pat1.0_counter_s1 01:22:20: --iters 7000 --backend cuda --seed 1 --pat-lambda 1.0
+  warnings.warn(msg)
+
+{"scene": "counter", "images": "images_4", "backend": "cuda", "iters": 7000, "resolution": [779, 519], "num_train_views": 210, "num_gaussians": 495301, "train_time_s": 156.43017268180847, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 5.120612352, "psnr": 26.14005800882975, "ssim": 0.8636552472909291, "lpips": 0.2445134664575259, "render_fps": 328.22495937606516, "num_test_views": 30, "lpips_net": "vgg"}
+{"SP": 0.008785721521986567, "SE": 0.006721441897874077, "TPE1_G": 0.010176839138751843, "TPE1_P": 0.010832480030339896, "TPE7_G": 0.02759334116485225, "TPE7_P": 0.028179792157846363, "valid1": 0.8524726468783158, "valid7": 0.6459262496090099, "top1": 0.15428263944745088, "frags_per_px": 56.86069319526627, "R_adj": 0.07803236303804384, "gap1": -0.0006556408915880524, "gap7": -0.0005864509929941128, "gpp_max_abs_err": 0.0, "frames": 300, "scale": 0.5, "width": 390, "height": 260, "num_gaussians": 495301, "eval_time_s": 8.661997318267822}
+--- pat1.0_counter_s1 train 176 s, eval 15 s
+=== [12/12] pat1.0_counter_s2 01:25:31: --iters 7000 --backend cuda --seed 2 --pat-lambda 1.0
+  warnings.warn(msg)
+
+{"scene": "counter", "images": "images_4", "backend": "cuda", "iters": 7000, "resolution": [779, 519], "num_train_views": 210, "num_gaussians": 489294, "train_time_s": 153.82539916038513, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 5.120612352, "psnr": 26.139735730489097, "ssim": 0.8647593796253205, "lpips": 0.24194914052883784, "render_fps": 327.79239756467564, "num_test_views": 30, "lpips_net": "vgg"}
+{"SP": 0.008934043165620255, "SE": 0.006813569432124495, "TPE1_G": 0.009759726516752937, "TPE1_P": 0.010404202542002982, "TPE7_G": 0.025952071474533375, "TPE7_P": 0.026542706753140036, "valid1": 0.8834301763553684, "valid7": 0.6888827340651865, "top1": 0.15012679687245603, "frags_per_px": 57.38595910585141, "R_adj": 0.07762870040356606, "gap1": -0.0006444760252500448, "gap7": -0.0005906352786066611, "gpp_max_abs_err": 0.0, "frames": 300, "scale": 0.5, "width": 390, "height": 260, "num_gaussians": 489294, "eval_time_s": 9.018710136413574}
+--- pat1.0_counter_s2 train 174 s, eval 15 s
+ALL DONE

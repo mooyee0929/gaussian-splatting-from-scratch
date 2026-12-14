@@ -1,0 +1,12 @@
+Tesla V100-PCIE-16GB, 16384 MiB
+gl1023.arc-ts.umich.edu
+commit 1b2da4d
+...........                                                              [100%]
+11 passed in 8.45s
+{"scene": "garden", "images": "images_4", "backend": "cuda", "iters": 1000, "resolution": [1297, 840], "num_train_views": 161, "num_gaussians": 138766, "train_time_s": 16.30354642868042, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 4.562413568, "psnr": 22.203189849853516, "ssim": 0.5607530102133751, "lpips": 0.4901990282038848, "render_fps": 551.914036087221, "num_test_views": 24, "lpips_net": "vgg"}
+{"iter": 500, "loss": 0.17265382409095764, "psnr_train_view": 21.866241455078125, "num": 138766, "elapsed_s": 10.470707654953003, "pop_pairs": 48.7342529296875, "pop_flagged": 41.35888671875, "pop_raw": 0.03652960807085037, "pop_inv": 15.2261962890625}
+{"iter": 600, "loss": 0.19291378557682037, "psnr_train_view": 19.338306427001953, "num": 138766, "elapsed_s": 50.697914123535156, "pop_pairs": 45.2911376953125, "pop_flagged": 38.3597412109375, "pop_raw": 0.028781773522496223, "pop_inv": 13.8369140625}
+{"iter": 1000, "loss": 0.17963258922100067, "psnr_train_view": 19.574657440185547, "num": 138766, "elapsed_s": 203.8858871459961, "pop_pairs": 40.10801091269841, "pop_flagged": 31.174603174603174, "pop_raw": 0.020894855260849, "pop_inv": 11.17361111111111}
+{"scene": "garden", "images": "images_4", "backend": "cuda", "iters": 1000, "resolution": [1297, 840], "num_train_views": 161, "num_gaussians": 138766, "train_time_s": 203.88609886169434, "gpu": "Tesla V100-PCIE-16GB", "peak_mem_gb": 4.562413568, "psnr": 21.69579267501831, "ssim": 0.5356097655991713, "lpips": 0.5135307225088278, "render_fps": 583.8285667269752, "num_test_views": 24, "lpips_net": "
+{"SP": 0.010322462326209796, "SE": 0.006552382674999535, "TPE1_G": 0.046537844170080986, "TPE1_P": 0.04671760844556909, "TPE7_G": 0.13174469334383807, "TPE7_P": 0.12574138616522154, "valid1": 0.30808309818568985, "valid7": 0.08500055161615212, "top1": 0.1241899969883745, "frags_per_px": 37.74443746325691, "R_adj": 0.1627601790928589, "gap1": -0.00017976427548810348, "gap7": 0.006003307178616524, "gpp_max_abs_err": 0.0, "frames": 20, "scale": 0.5, "width": 648, "height": 420, "num_gaussians": 138766, "eval_time_s": 2.6627919673919678}
+SMOKE DONE

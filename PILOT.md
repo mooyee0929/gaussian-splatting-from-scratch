@@ -70,3 +70,32 @@ Metrics:
    - **INCONCLUSIVE** otherwise. That covers 0.10 ≤ mean r < 0.25, or a CI that includes 0, or disagreement between the scenes or between SP and the gap.
 
 The budget is ≤ 6 V100-hours. Accounts: `cse595f26_class`, or `cse584f26_class` when its slot is free. At most 1 running job at a time.
+
+## 2. Results (job 984138, cse584; smoke job 979834)
+
+Full tables: `results/pat/summary.md` (made by `scripts/pat_summary.py`). Per-run metrics: `results/pat/pop/` and `results/pat/runs/`.
+
+### Stage 1: FAIL, so the verdict is **KILL**
+
+The base gap is TPE1_G − TPE1_P, the mean over seeds 0–2, in units of ×1e-3:
+
+| scene | gap1 | seed std of TPE1_G | gap / std |
+|---|---|---|---|
+| garden | −3.256 | 0.196 | −16.6 |
+| counter | −1.614 | 0.083 | −19.5 |
+
+The gap is far outside seed noise, but its sign is **the opposite of H1**. On both scenes, the per-pixel exact-sort render (max-density depth, as in StopThePop) pops *more* along the trajectory than the global-sort render it is meant to fix. gap7 has the same sign: −2.95 and −1.19.
+
+This sign has a plausible cause, though we did not test it. These models were trained with the global-sort renderer, so their appearance is fitted to global-sort compositing. Re-ordering fragments at test time makes them deviate from what was fitted, and that adds flicker instead of removing it. Whatever the cause, the premise behind PAT fails: on a model trained the standard way, global-sort popping is not a measurable problem. That premise is that there is popping to remove and that per-pixel order is the clean reference.
+
+### For the record: the λ = 1.0 run that was already in the job list
+
+These numbers did not influence the verdict.
+
+- Paired over 6 (scene, seed) pairs, ΔPSNR is −0.600 dB [−0.687, −0.513]. That is already past the −0.2 dB quality limit, so step 2 would also have found no admissible λ at 1.0.
+- SP, the swap energy, drops by r = 0.550 [0.517, 0.582]. However, TPE1_G *rises* by +1.44e-3 [+1.01, +1.86], so the loss lowers the proxy without lowering measured popping.
+- Job B (λ ∈ {0.1, 0.3}, `results/pat/lists/b_lam01_03.txt`) was **not** run, because Stage 1 failed.
+
+### GPU cost
+
+Smoke 979834 took 8 min and the pilot 984138 took 45 min, about **0.9 V100-h** in total, against a budget of 6.
