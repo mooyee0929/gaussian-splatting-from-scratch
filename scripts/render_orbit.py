@@ -4,6 +4,10 @@ The path circles the point the capture cameras look at, at the height and distan
 nearest capture cameras (smoothed over the orbit angle), so it stays where the training
 views were. Writes numbered PNG frames.
 
+With ``--path sweep`` the camera instead swings back and forth over the arc the capture
+covers (the circle minus its largest angular gap), for captures that do not go all the
+way round, so the path never looks at the side no photo saw.
+
 Usage:
     python scripts/render_orbit.py outputs/garden/point_cloud.ply data/360_v2/garden \
         --out /path/to/frames/garden --frames 120 --scale 0.5
@@ -25,7 +29,7 @@ from gs.model import render
 
 
 def orbit_cameras(cams: list[Camera], n: int, scale: float, bandwidth: float = 0.35,
-                  radius_factor: float = 1.0) -> list[Camera]:
+                  radius_factor: float = 1.0, path: str = "orbit") -> list[Camera]:
     R = np.stack([c.R.cpu().numpy() for c in cams]).astype(np.float64)
     t = np.stack([c.t.cpu().numpy() for c in cams]).astype(np.float64)
     centers = -np.einsum("nji,nj->ni", R, t)          # -R^T t
@@ -53,10 +57,19 @@ def orbit_cameras(cams: list[Camera], n: int, scale: float, bandwidth: float = 0
     radius = np.linalg.norm(planar, axis=1)
     angle = np.arctan2(planar @ e2, planar @ e1)
 
+    if path == "sweep":
+        # Covered arc: start after the largest gap between neighbouring capture angles.
+        a = np.sort(np.mod(angle, 2 * math.pi))
+        gaps = np.diff(np.r_[a, a[0] + 2 * math.pi])
+        g = int(np.argmax(gaps))
+        start, span = a[(g + 1) % len(a)], 2 * math.pi - gaps[g]
     ref = cams[0]
     out = []
     for k in range(n):
-        th = angle[0] + 2 * math.pi * k / n
+        if path == "sweep":   # ease in and out at both ends of the arc
+            th = start + span * 0.5 * (1 - math.cos(2 * math.pi * k / n))
+        else:
+            th = angle[0] + 2 * math.pi * k / n
         # Circular Gaussian smoothing of radius and height over the orbit angle.
         w = np.exp((np.cos(angle - th) - 1) / bandwidth ** 2)
         w /= w.sum()
@@ -81,11 +94,13 @@ def main() -> None:
     ap.add_argument("--scale", type=float, default=0.5)
     ap.add_argument("--radius-factor", type=float, default=1.0)
     ap.add_argument("--backend", default="cuda", choices=["cuda", "ref"])
+    ap.add_argument("--path", default="orbit", choices=["orbit", "sweep"],
+                    help="full circle, or back and forth over the arc the capture covers")
     a = ap.parse_args()
 
     scene = load_colmap_scene(a.scene, images=a.images)
     cams = sorted(scene.train_cams + scene.test_cams, key=lambda c: c.name)
-    path = orbit_cameras(cams, a.frames, a.scale, radius_factor=a.radius_factor)
+    path = orbit_cameras(cams, a.frames, a.scale, radius_factor=a.radius_factor, path=a.path)
     model = load_ply(a.ply)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
