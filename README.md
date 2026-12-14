@@ -30,6 +30,13 @@ Means over the 7 scenes, from [`results/benchmark.md`](results/benchmark.md):
 - **Speed.** On garden at 30k (5.36M Gaussians, 1297×840), forward rendering takes 17.2 ms for both. Forward + backward takes 36.4 ms for ours and 34.1 ms for gsplat.
 - **Correctness.** The CUDA gradients match PyTorch autograd to at most 3.8e-6 of the reference gradient's magnitude (20k Gaussians, SH degree 3).
 
+**After the [improvements](#improvements)** (opt-in flags, measured over 7 scenes × 3 seeds):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/improve_summary_dark.png">
+  <img src="assets/improve_summary_light.png" alt="Before/after: 7k training time 137.9 to 75.8 s, +0.059 dB from the gsplat footprint, garden 1328 to 452 MB and 2.1 to 2.4 times faster rendering at 66% pruned" width="900">
+</picture>
+
 ## Orbits
 
 Every frame below comes from this repo's CUDA renderer, using a trained 30k model. The path is a smoothed orbit at the height and distance of the capture cameras ([`scripts/render_orbit.py`](scripts/render_orbit.py)).
@@ -151,6 +158,15 @@ With 3 seeds, gsplat's lead is real. Its renderer is ahead by +0.107 dB [+0.072,
 - **The Jacobian clamp has no effect here.** It can't matter on this data: gsplat's asymmetric limits use `cx`, and every scene has `cx = w/2` exactly (COLMAP PINHOLE, scaled with the image). So it is identical to ours, and it was not run.
 - **The tile footprint explains about half the gap.** gsplat's footprint is opacity-aware and per-axis. Our paper-style square `3σ` footprint cuts off the tails of large, opaque splats; the test `test_gsplat_bbox_is_lossless_and_paper_bbox_truncates` shows this. The other ~0.05 dB is not explained by anything tested here.
 - **AbsGS** densifies on per-pixel absolute gradients. It ends with 28% fewer Gaussians, trains about 19 s faster, and improves SSIM and LPIPS by about 18–22× the noise floor. Its PSNR effect depends on the scene: +1.00 on stump, +0.49 on bicycle and +0.42 on garden, but −0.26 on room and −0.13 on bonsai. Its threshold is gsplat's default and was not tuned per scene.
+
+<img src="assets/improve_absgs_crops.jpg" alt="Held-out crops: ground truth, baseline and AbsGS on stump, where AbsGS is sharper, and room, where it is worse" width="820">
+
+The effect depends on the scene. On stump, AbsGS recovers foliage that the baseline blurs. On room, it is worse than the baseline around the speaker and cabinet edges. Each crop is the 420×280 window where the two models differ most in that direction; the caption gives the metrics over all test views.
+
+- **The tile footprint can be seen in a render.** Its average effect is small, but on the view where it is largest, the baseline's square 3σ footprint cuts off the tail of a large, opaque splat along the cabinet edge, and the edge smears. The opacity-aware footprint renders it straight. This is the view with the largest gain, not a typical one: across all views of all scenes the mean is +0.06 dB.
+
+<img src="assets/improve_bbox_crop.jpg" alt="Counter crop: ground truth, baseline, bbox gsplat and an error-difference map showing the cabinet edge fixed" width="900">
+
 - **The Mip-Splatting 3D filter** costs 0.17 dB on every scene. That is expected when test views have the same scale as training: the filter only pays off when zooming out or rendering at another resolution, which this benchmark does not test.
 - **Exposure compensation** learns a per-training-image affine colour correction. It hurts, because test views are rendered without any correction, and some of the scene's colour ends up in the per-image transforms. Making it work needs test-time fitting of the exposure on part of each test image; that was not done.
 
@@ -210,6 +226,14 @@ End to end at 7k, the exact set trains in 75.8 s against 137.9 s, with accuracy 
 | counter | 0.91M | 27.47 | 27.47 | 27.44 | 27.21 | 26.54 | 196 → 409 |
 
 Up to two thirds of the Gaussians can go at a cost of at most 0.05 dB. The model gets 2.9× smaller (garden 1.33 GB → 452 MB) and renders 2.1–2.4× faster. Past 80%, quality falls off quickly, except on bicycle.
+
+<img src="assets/improve_prune_crops.jpg" alt="Held-out crops of garden and bonsai at 0, 66 and 80 percent pruned, labelled with PSNR, size and FPS" width="900">
+
+At 66% the crops look the same as the unpruned model. At 80%, garden loses the roof edge and fine foliage, and bonsai loses detail on the keyboard behind it. Each crop is the 420×280 window where 80% pruning loses the most. Below, the garden orbit unpruned (left) and with 66% of the Gaussians removed (right):
+
+<img src="assets/improve_prune_orbit.webp" alt="Garden orbit, unpruned on the left and 66 percent pruned on the right" width="804">
+
+These pruned models were re-made from the 30k checkpoints with the same pruning and 3k-iteration fine-tune; [`greatlakes/visuals.sbatch`](greatlakes/visuals.sbatch) saves them. They reproduce the table's PSNR to 0.01 dB and its FPS to within 1 ([`prune_*30k_visual.json`](results/improve)). [`scripts/make_improve_visuals.py`](scripts/make_improve_visuals.py) builds every image in this section from saved renders.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/improve_prune_dark.png">
