@@ -45,7 +45,7 @@ def _export(argv) -> None:
     ap.add_argument("out")
     ap.add_argument("--min-opacity", type=float, default=0.02)
     ap.add_argument("--max-count", type=int, default=None,
-                    help="keep only the N largest (opacity x volume) Gaussians")
+                    help="keep only the N most opaque Gaussians")
     ap.add_argument("--scene", default=None,
                     help="COLMAP scene folder: also write <out>.cameras.json for the viewer")
     ap.add_argument("--images", default="images_8")

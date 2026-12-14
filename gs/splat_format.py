@@ -3,6 +3,8 @@
 Layout per Gaussian: position float32 x3, scale float32 x3 (activated), colour RGBA uint8
 (DC colour and opacity), rotation uint8 x4 (normalised quaternion w, x, y, z mapped to 0..255).
 Gaussians are sorted by decreasing ``opacity * volume`` so viewers can stream the largest first.
+``max_count`` keeps the most opaque Gaussians. Keeping the largest instead (the old rule) drops the
+small, detailed ones and leaves big translucent blobs: thin objects vanish and the scene looks hazy.
 """
 from __future__ import annotations
 
@@ -25,9 +27,10 @@ def save_splat(model: GaussianModel, path: str | Path, min_opacity: float = 0.0,
     rgb = (C0 * model.sh0[keep, 0] + 0.5).clamp(0, 1).cpu().numpy()
     a = opac[keep].cpu().numpy()
     q = torch.nn.functional.normalize(model.quats[keep], dim=-1).cpu().numpy()
-    order = np.argsort(-(a * scales.prod(axis=1)), kind="stable")
-    if max_count is not None:
-        order = order[:max_count]
+    idx = np.arange(len(a))
+    if max_count is not None and max_count < len(a):
+        idx = np.sort(np.argsort(-a, kind="stable")[:max_count])
+    order = idx[np.argsort(-(a[idx] * scales[idx].prod(axis=1)), kind="stable")]
     buf = np.zeros(len(order), dtype=[("pos", "<f4", 3), ("scale", "<f4", 3), ("rgba", "u1", 4),
                                      ("rot", "u1", 4)])
     buf["pos"] = means[order]
