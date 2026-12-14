@@ -131,7 +131,11 @@ def train(scene: Scene, cfg: TrainConfig, out_dir: Path | None = None, device: s
         loss = loss_fn(img, gt, cfg.lambda_ssim)
         if pat_on and it >= cfg.pat_start:
             tiles = sample_tiles(cam.width, cam.height, cfg.pat_tiles, pat_gen, device)
-            lp, pst = pop_loss(model, cam, out, cfg.alpha_max, tiles, cfg.pat_k, cfg.pat_eps)
+            logit = it % cfg.log_every == 0
+            lp, st = pop_loss(model, cam, out, cfg.alpha_max, tiles, cfg.pat_k, cfg.pat_eps,
+                              want_stats=logit)
+            if logit:
+                pst = st
             loss = loss + cfg.pat_lambda * lp
         loss.backward()
         if expo_opt is not None:

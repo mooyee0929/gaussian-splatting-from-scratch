@@ -15,6 +15,29 @@ from .camera import Camera
 from .projection import TILE, quat_to_rotmat
 
 
+class _Gather(torch.autograd.Function):
+    """src[idx] whose backward is an atomic index_add_ (advanced-index backward sorts the
+    heavily repeated indices and costs ~0.1 s per step)."""
+
+    @staticmethod
+    def forward(ctx, src, idx):
+        ctx.save_for_backward(idx)
+        ctx.n = src.shape[0]
+        return src.index_select(0, idx)
+
+    @staticmethod
+    def backward(ctx, g):
+        (idx,) = ctx.saved_tensors
+        out = g.new_zeros((ctx.n,) + tuple(g.shape[1:]))
+        out.index_add_(0, idx, g)
+        return out, None
+
+
+def _gather(src: Tensor, g: Tensor) -> Tensor:
+    flat = g.reshape(-1)
+    return _Gather.apply(src, flat).reshape(*g.shape, *src.shape[1:])
+
+
 def ray_quadrics(means: Tensor, scales: Tensor, quats: Tensor, cam: Camera,
                  ids: Tensor | None = None) -> tuple[Tensor, Tensor]:
     """A = Sigma_cam^-1 as (N, 6) [a00 a01 a02 a11 a12 a22] and b = A mu_cam (N, 3), no grad.
@@ -48,7 +71,7 @@ def sample_tiles(width: int, height: int, n: int, gen: torch.Generator, device) 
 
 
 def pop_loss(model, cam: Camera, out, alpha_max: float, tile_sel: Tensor, K: int = 128,
-             eps: float = 1.0) -> tuple[Tensor, dict]:
+             eps: float = 1.0, want_stats: bool = True) -> tuple[Tensor, dict]:
     """Mean over the sampled pixels of sum over ambiguous adjacent pairs of ||dC||_1.
 
     ``out`` is a RenderOutput rendered with ``keep_aux``. Gradients reach opacity, the conic and
@@ -79,13 +102,14 @@ def pop_loss(model, cam: Camera, out, alpha_max: float, tile_sel: Tensor, K: int
     m2 = means2d[g]
     dx = m2[..., 0] - pc[:, None, 0]
     dy = m2[..., 1] - pc[:, None, 1]
-    con = conics[g]
+    con = _gather(conics, g)
     power = -0.5 * (con[..., 0] * dx * dx + con[..., 2] * dy * dy) - con[..., 1] * dx * dy
-    alpha = torch.clamp(opac[g] * torch.exp(power.clamp_max(0.0)), max=alpha_max)
+    alpha = torch.clamp(_gather(opac, g) * torch.exp(power.clamp_max(0.0)), max=alpha_max)
     alpha = torch.where(valid, alpha, torch.zeros_like(alpha))
-    one_m = 1.0 - alpha
-    T = torch.cat([torch.ones_like(one_m[:, :1]), torch.cumprod(one_m, 1)[:, :-1]], 1)
-    col = colors[g]
+    # Exclusive transmittance; exp(cumsum(log)) avoids cumprod_backward's host sync (alpha <= 0.99).
+    la = torch.log1p(-alpha)
+    T = torch.exp(torch.cumsum(la, 1) - la)
+    col = _gather(colors, g)
     pair = valid[:, :-1] & valid[:, 1:]
     dC = (T[:, :-1, None] * alpha[:, :-1, None] * alpha[:, 1:, None]
           * (col[:, :-1] - col[:, 1:])).abs().sum(-1)
@@ -99,6 +123,8 @@ def pop_loss(model, cam: Camera, out, alpha_max: float, tile_sel: Tensor, K: int
         dt = t[:, 1:] - t[:, :-1]
         flag = pair & ((dt < 0) | (dt.abs() < eps * (sig[:, 1:] + sig[:, :-1])))
     loss = (dC * flag).sum() / P
+    if not want_stats:
+        return loss, {}
     stats = {"pop_pairs": float(pair.sum()) / P, "pop_flagged": float(flag.sum()) / P,
              "pop_raw": float(loss.detach()), "pop_inv": float((flag & (dt < 0)).sum()) / P}
     return loss, stats

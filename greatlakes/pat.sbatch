@@ -29,6 +29,7 @@ if [ "$1" = smoke ]; then
   rm -f outputs/pat/smoke_*/point_cloud.ply
   echo "SMOKE DONE"; exit 0
 fi
+python -m pytest -q tests/test_pat.py
 for list in "$@"; do
   python scripts/pat_sweep.py "$list"
 done
