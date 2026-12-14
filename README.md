@@ -333,7 +333,7 @@ renderer shows the same, so it is a property of the model.
 - **Indoor resolution.** Indoor scenes run at `images_4` (780×520), half the resolution the original paper uses for them, so indoor numbers are not directly comparable to the paper.
 - **Not a reproduction.** This is not a reproduction of the paper's numbers or of gsplat's own trainer. Exposure compensation and anti-aliasing exist only as opt-in flags, and neither helps on this benchmark (see [Improvements](#improvements)). There is no random background.
 - **Viewer.** It has been checked by eye in one desktop browser on the Mip-NeRF 360 scenes; only its decode, sort and export code is tested automatically. It draws SH degree 0 only, sorts on the CPU (a 4M-Gaussian scene re-sorts with a short pause while orbiting), and is not deployed to GitHub Pages because the repository is private.
-- **Docker.** The `Dockerfile` has not been built. Great Lakes has no Docker.
+- **Docker.** The image is only build-tested. GitHub Actions (`.github/workflows/docker.yml`) builds it, which compiles the CUDA extension, and runs the CPU tests inside it. The runners have no GPU, so CUDA has not been run in the image, and Great Lakes has no Docker.
 
 ## Credits
 

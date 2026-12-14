@@ -1,0 +1,57 @@
+# Build the CUDA Dockerfile on a clean machine (the development cluster has no Docker) and
+# smoke-test it. GitHub's hosted runners have no GPU, so nothing here runs CUDA: the build
+# compiles the CUDA extension for fixed architectures, and the smoke test checks that it
+# imports and runs the CPU-only test subset (`-m "not cuda"`) inside the image.
+name: docker
+
+on:
+  push:
+    branches: [main, "dev/**"]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - setup.py
+      - pyproject.toml
+      - "requirements*.txt"
+      - "gs/csrc/**"
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      # The CUDA devel base image plus the PyTorch CUDA wheels need about 20 GB.
+      - name: Free runner disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/lib/android \
+            "$AGENT_TOOLSDIRECTORY"
+          sudo docker image prune --all --force
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      # The docker driver builds straight into the local image store (no push, no second copy).
+      - uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: gs-from-scratch:ci
+
+      - name: Smoke test (CPU only)
+        run: |
+          df -h /
+          docker images gs-from-scratch:ci
+          docker run --rm gs-from-scratch:ci gs --help
+          docker run --rm gs-from-scratch:ci gs train --help
+          # The prebuilt extension is installed (imported from site-packages, not /app).
+          docker run --rm -w / gs-from-scratch:ci python3 -c \
+            "import torch, gs, gs._C as c; print('torch', torch.__version__, 'CUDA', torch.version.cuda); print('extension', c.__file__)"
+          docker run --rm gs-from-scratch:ci python3 -m pytest -q tests -m "not cuda"
