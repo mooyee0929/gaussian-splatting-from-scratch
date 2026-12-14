@@ -75,6 +75,11 @@ class RenderOptions:
     sh_split: bool = False         # pass sh0 / shN separately (skips a concat per step; same values)
     absgrad: bool = False          # also accumulate sum_pixels |dL/dmean2d| (AbsGS densification)
     filter3d: Tensor | None = None  # (N,) Mip-Splatting 3D smoothing-filter std per Gaussian
+    bound_sigma: float = 3.0       # Gaussian extent in std devs for bbox="paper"
+    alpha_min: float = 1.0 / 255.0 # fragment alpha cutoff
+    t_min: float = 1e-4            # ray transmittance early-termination cutoff
+    ucc_mode: int = 0              # 0=off, 1=rr_alpha, 2=rr_T, 3=both
+    ucc_seed: int = 0              # deterministic per-step RNG seed when ucc_mode > 0
 
 
 @dataclass
@@ -132,7 +137,8 @@ def render(model: GaussianModel | dict[str, Tensor], cam: Camera, sh_degree: int
         else:
             sh, shN = p["sh"], None
         proj, colors = project_cuda(p["means"], p["scales"], p["quats"], sh, cam, sh_degree,
-                                    shN=shN, opacities=p["opacities"], bbox=opts.bbox)
+                                    shN=shN, opacities=p["opacities"], bbox=opts.bbox,
+                                    bound_sigma=opts.bound_sigma)
     else:  # "ref" and "cuda_raster" project in PyTorch
         if opts.bbox != "paper" or opts.alpha_max != 0.99 or opts.absgrad:
             raise ValueError("bbox / alpha_max / absgrad options need the cuda backend")
@@ -147,7 +153,9 @@ def render(model: GaussianModel | dict[str, Tensor], cam: Camera, sh_degree: int
             absbuf = torch.zeros_like(means2d.detach())
         image, alpha = rasterize_cuda(means2d, proj.conics, colors, p["opacities"], proj.depths,
                                       proj.radii, cam.width, cam.height, background,
-                                      alpha_max=opts.alpha_max, extent=proj.extent, absgrad=absbuf)
+                                      alpha_max=opts.alpha_max, extent=proj.extent, absgrad=absbuf,
+                                      alpha_min=opts.alpha_min, t_min=opts.t_min,
+                                      ucc_mode=opts.ucc_mode, ucc_seed=opts.ucc_seed)
     else:
         image, alpha = get_rasterizer(backend)(
             means2d, proj.conics, colors, p["opacities"], proj.depths, proj.radii,

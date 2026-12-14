@@ -18,6 +18,17 @@ constexpr int CH = 3;
 constexpr int NG0 = 9;  // gradient values per Gaussian: colour 3, mean 2, conic 3, opacity 1
 constexpr float ALPHA_MIN = 1.0f / 255.0f;
 constexpr float T_MIN = 1e-4f;
+constexpr float T_FLOOR_RATIO = 1e-3f;
+
+__device__ __forceinline__ float ucc_rand01(uint32_t a, uint32_t b, uint32_t seed) {
+    uint32_t h = seed ^ (a * 0x9e3779b9u) ^ (b * 0x85ebca6bu);
+    h ^= h >> 16;
+    h *= 0x7feb352du;
+    h ^= h >> 15;
+    h *= 0x846ca68bu;
+    h ^= h >> 16;
+    return static_cast<float>(h >> 8) * (1.0f / 16777216.0f);
+}
 
 // Tile rectangle [x0, x1) x [y0, y1) of a Gaussian with pixel half-extents (e.x, e.y).
 __device__ __forceinline__ void tile_rect(float2 m, int2 e, int tw, int th,
@@ -90,6 +101,8 @@ __global__ void render_forward_kernel(const int2* __restrict__ ranges,
                                       const float* __restrict__ opacities,
                                       const float* __restrict__ colors,
                                       const float* __restrict__ background, float alpha_max,
+                                      float alpha_min, float t_min,
+                                      int ucc_mode, uint32_t ucc_seed,
                                       float* __restrict__ out_color, float* __restrict__ out_T,
                                       int* __restrict__ n_contrib) {
     const int tw = gridDim.x;
@@ -98,15 +111,23 @@ __global__ void render_forward_kernel(const int2* __restrict__ ranges,
     const int px = blockIdx.x * TILE + threadIdx.x;
     const int py = blockIdx.y * TILE + threadIdx.y;
     const bool inside = px < width && py < height;
+    const int p = inside ? py * width + px : 0;
     const float2 pix = {px + 0.5f, py + 0.5f};
 
     const int2 range = ranges[tile];
     const int rounds = (range.y - range.x + BLOCK - 1) / BLOCK;
     int to_do = range.y - range.x;
 
+    __shared__ int s_id[BLOCK];
     __shared__ float2 s_xy[BLOCK];
     __shared__ float4 s_co[BLOCK];
     __shared__ float s_col[BLOCK * CH];
+
+    const bool rr_alpha = (ucc_mode & 1) != 0;
+    const bool rr_T = (ucc_mode & 2) != 0;
+    const float t_thresh = (rr_T && inside)
+        ? t_min * fmaxf(ucc_rand01(static_cast<uint32_t>(p), 0x9e3779b9u, ucc_seed), T_FLOOR_RATIO)
+        : t_min;
 
     bool done = !inside;
     float T = 1.0f;
@@ -118,6 +139,7 @@ __global__ void render_forward_kernel(const int2* __restrict__ ranges,
         const int k = range.x + r * BLOCK + tr;
         if (k < range.y) {
             const int g = point_list[k];
+            s_id[tr] = g;
             s_xy[tr] = means2d[g];
             s_co[tr] = make_float4(conics[3 * g], conics[3 * g + 1], conics[3 * g + 2], opacities[g]);
 #pragma unroll
@@ -132,10 +154,15 @@ __global__ void render_forward_kernel(const int2* __restrict__ ranges,
             const float4 co = s_co[j];
             const float power = -0.5f * (co.x * dx * dx + co.z * dy * dy) - co.y * dx * dy;
             if (power > 0.0f) continue;
-            const float alpha = fminf(alpha_max, co.w * expf(power));
-            if (alpha < ALPHA_MIN) continue;
+            float alpha = fminf(alpha_max, co.w * expf(power));
+            if (alpha < alpha_min) {
+                if (!rr_alpha) continue;
+                const float u_a = ucc_rand01(static_cast<uint32_t>(p), static_cast<uint32_t>(s_id[j]), ucc_seed);
+                if (u_a * alpha_min >= alpha) continue;
+                alpha = alpha_min;
+            }
             const float test_T = T * (1.0f - alpha);
-            if (test_T < T_MIN) {
+            if (test_T < t_thresh) {
                 done = true;
                 continue;
             }
@@ -147,7 +174,6 @@ __global__ void render_forward_kernel(const int2* __restrict__ ranges,
         }
     }
     if (inside) {
-        const int p = py * width + px;
 #pragma unroll
         for (int c = 0; c < CH; ++c) out_color[CH * p + c] = acc[c] + T * background[c];
         out_T[p] = T;
@@ -173,6 +199,8 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
                                        const float* __restrict__ opacities,
                                        const float* __restrict__ colors,
                                        const float* __restrict__ background, float alpha_max,
+                                       float alpha_min, float t_min,
+                                       int ucc_mode, uint32_t ucc_seed,
                                        const float* __restrict__ final_T,
                                        const int* __restrict__ n_contrib,
                                        const float* __restrict__ grad_color,
@@ -224,6 +252,9 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
     const float dL_dA = inside ? grad_alpha[p] : 0.0f;
     float last_alpha = 0.0f;
 
+    const bool rr_alpha = (ucc_mode & 1) != 0;
+    const bool rr_T = (ucc_mode & 2) != 0;
+
     for (int r = 0; r < rounds; ++r, to_do -= BLOCK) {
         __syncthreads();
         const int k = range_end - 1 - (r * BLOCK + tr);
@@ -248,12 +279,28 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
             const float power = -0.5f * (co.x * dx * dx + co.z * dy * dy) - co.y * dx * dy;
             const float G = expf(fminf(power, 0.0f));
             const float raw = co.w * G;
-            const float alpha = fminf(alpha_max, raw);
-            valid = valid && power <= 0.0f && alpha >= ALPHA_MIN;
+            float alpha = fminf(alpha_max, raw);
+            bool stoch_a = false;
+            if (valid && power <= 0.0f && alpha < alpha_min) {
+                if (rr_alpha) {
+                    const float u_a = ucc_rand01(static_cast<uint32_t>(p), static_cast<uint32_t>(s_id[j]), ucc_seed);
+                    if (u_a * alpha_min < alpha) {
+                        alpha = alpha_min;
+                        stoch_a = true;
+                    } else {
+                        valid = false;
+                    }
+                } else {
+                    valid = false;
+                }
+            } else {
+                valid = valid && power <= 0.0f;
+            }
             if (!__any_sync(0xffffffffu, valid)) continue;
 
             float v[NG] = {0.0f};   // colour (3), mean (2), conic (3), opacity (1)
             if (valid) {
+                const float inv_pT = (rr_T && T < t_min) ? (t_min / fmaxf(T, t_min * T_FLOOR_RATIO)) : 1.0f;
                 T = T / (1.0f - alpha);
                 const float w = alpha * T;
                 float dL_dalpha = 0.0f;
@@ -263,12 +310,26 @@ __global__ void render_backward_kernel(const int2* __restrict__ ranges,
                     accum[c] = last_alpha * last_color[c] + (1.0f - last_alpha) * accum[c];
                     last_color[c] = col;
                     dL_dalpha += (col - accum[c]) * dL_dpix[c];
-                    v[c] = w * dL_dpix[c];
+                    v[c] = w * inv_pT * dL_dpix[c];
                 }
                 dL_dalpha *= T;
                 last_alpha = alpha;
                 dL_dalpha += T_final / (1.0f - alpha) * (dL_dA - bg_dot);
-                if (raw <= alpha_max) {  // the clamp at alpha_max has zero gradient
+                dL_dalpha *= inv_pT;
+                if (stoch_a) {
+                    // Exact cancellation: (alpha_min / raw) * co.w * G == alpha_min
+                    const float dL_dG_eff = dL_dalpha * alpha_min;
+                    v[3] = dL_dG_eff * (-dx * co.x - dy * co.y);
+                    v[4] = dL_dG_eff * (-dy * co.z - dx * co.y);
+                    v[5] = -0.5f * dx * dx * dL_dG_eff;
+                    v[6] = -dx * dy * dL_dG_eff;
+                    v[7] = -0.5f * dy * dy * dL_dG_eff;
+                    v[8] = dL_dalpha * (alpha_min / fmaxf(co.w, 1e-8f));
+                    if (ABS) {
+                        v[NG0] = fabsf(v[3]);
+                        v[NG0 + 1] = fabsf(v[4]);
+                    }
+                } else if (raw <= alpha_max) {  // the clamp at alpha_max has zero gradient
                     const float dL_dG = co.w * dL_dalpha;
                     const float gdx = G * dx, gdy = G * dy;
                     v[3] = dL_dG * (-gdx * co.x - gdy * co.y);
@@ -325,7 +386,9 @@ std::vector<torch::Tensor> rasterize_forward(torch::Tensor means2d, torch::Tenso
                                              torch::Tensor colors, torch::Tensor opacities,
                                              torch::Tensor depths, torch::Tensor radii,
                                              torch::Tensor extent, torch::Tensor background,
-                                             int64_t width, int64_t height, double alpha_max) {
+                                             int64_t width, int64_t height, double alpha_max,
+                                             double alpha_min, double t_min,
+                                             int64_t ucc_mode, int64_t ucc_seed) {
     check(means2d, "means2d", torch::kFloat32);
     check(conics, "conics", torch::kFloat32);
     check(colors, "colors", torch::kFloat32);
@@ -390,7 +453,9 @@ std::vector<torch::Tensor> rasterize_forward(torch::Tensor means2d, torch::Tenso
         static_cast<int>(width), static_cast<int>(height),
         reinterpret_cast<const float2*>(means2d.data_ptr<float>()), conics.data_ptr<float>(),
         opacities.data_ptr<float>(), colors.data_ptr<float>(), background.data_ptr<float>(),
-        static_cast<float>(alpha_max), out_color.data_ptr<float>(), out_T.data_ptr<float>(), n_contrib.data_ptr<int>());
+        static_cast<float>(alpha_max), static_cast<float>(alpha_min), static_cast<float>(t_min),
+        static_cast<int>(ucc_mode), static_cast<uint32_t>(ucc_seed),
+        out_color.data_ptr<float>(), out_T.data_ptr<float>(), n_contrib.data_ptr<int>());
     C10_CUDA_KERNEL_LAUNCH_CHECK();
     return {out_color, out_T, n_contrib, ranges, point_list};
 }
@@ -401,6 +466,8 @@ std::vector<torch::Tensor> rasterize_backward(torch::Tensor means2d, torch::Tens
                                               torch::Tensor point_list, torch::Tensor final_T,
                                               torch::Tensor n_contrib, torch::Tensor grad_color,
                                               torch::Tensor grad_alpha, double alpha_max,
+                                              double alpha_min, double t_min,
+                                              int64_t ucc_mode, int64_t ucc_seed,
                                               torch::Tensor means2d_abs) {
     check(grad_color, "grad_color", torch::kFloat32);
     check(grad_alpha, "grad_alpha", torch::kFloat32);
@@ -423,8 +490,9 @@ std::vector<torch::Tensor> rasterize_backward(torch::Tensor means2d, torch::Tens
         reinterpret_cast<const int2*>(ranges.data_ptr<int>()), point_list.data_ptr<int>(), width,
         height, reinterpret_cast<const float2*>(means2d.data_ptr<float>()),
         conics.data_ptr<float>(), opacities.data_ptr<float>(), colors.data_ptr<float>(),
-        background.data_ptr<float>(), static_cast<float>(alpha_max), final_T.data_ptr<float>(),
-        n_contrib.data_ptr<int>(),
+        background.data_ptr<float>(), static_cast<float>(alpha_max), static_cast<float>(alpha_min),
+        static_cast<float>(t_min), static_cast<int>(ucc_mode), static_cast<uint32_t>(ucc_seed),
+        final_T.data_ptr<float>(), n_contrib.data_ptr<int>(),
         grad_color.data_ptr<float>(), grad_alpha.data_ptr<float>(), d_means2d.data_ptr<float>(),
         d_conics.data_ptr<float>(), d_opacities.data_ptr<float>(), d_colors.data_ptr<float>(),
         abs_grad ? means2d_abs.data_ptr<float>() : nullptr);

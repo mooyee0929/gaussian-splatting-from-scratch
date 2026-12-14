@@ -19,7 +19,7 @@ def ext():
 
         src = Path(__file__).parent / "csrc"
         _EXT = load(
-            name="gs_cuda_rasterizer",
+            name="gs_ucc_cuda_rasterizer",
             sources=[str(src / "ext.cpp"), str(src / "rasterizer.cu"), str(src / "projection.cu"),
                      str(src / "ssim.cu"), str(src / "adam.cu")],
             extra_cflags=["-O3"],

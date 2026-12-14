@@ -14,12 +14,12 @@ BBOX_MODES = {"paper": 0, "gsplat": 1}
 class _Project(torch.autograd.Function):
     @staticmethod
     def forward(ctx, means, scales, quats, sh0, shN, viewmat, fx, fy, cx, cy, width, height, degree,
-                opacities, bbox_mode):
+                opacities, bbox_mode, bound_sigma):
         means, scales, quats, sh0, shN = (x.contiguous().float() for x in (means, scales, quats, sh0, shN))
         op = opacities.detach().contiguous().float() if opacities is not None else means.new_empty(0)
         means2d, conics, depths, radii, colors, extent = ext().project_forward(
             means, scales, quats, sh0, shN, viewmat, fx, fy, cx, cy, width, height, degree, op,
-            bbox_mode)
+            bbox_mode, bound_sigma)
         ctx.save_for_backward(means, scales, quats, sh0, shN, viewmat, radii, colors)
         ctx.cam = (fx, fy, cx, cy, width, height, degree)
         ctx.mark_non_differentiable(depths, radii, extent)
@@ -33,12 +33,12 @@ class _Project(torch.autograd.Function):
             means, scales, quats, sh0, shN, viewmat, *ctx.cam, radii, colors,
             z2(g_means2d, means[:, :2]), z2(g_conics, means), z2(g_colors, means))
         return (d_means, d_scales, d_quats, d_sh0, d_shN if shN.numel() else None,
-                None, None, None, None, None, None, None, None, None, None)
+                None, None, None, None, None, None, None, None, None, None, None)
 
 
 def project_cuda(means: Tensor, scales: Tensor, quats: Tensor, sh: Tensor, cam: Camera,
                  degree: int, shN: Tensor | None = None, opacities: Tensor | None = None,
-                 bbox: str = "paper") -> tuple[Projected, Tensor]:
+                 bbox: str = "paper", bound_sigma: float = 3.0) -> tuple[Projected, Tensor]:
     """Fused equivalent of ``project_gaussians`` + ``sh_colors``; returns (projected, colors).
 
     ``sh`` is either all coefficients (N, K, 3), or with ``shN`` given, just the DC term
@@ -51,5 +51,5 @@ def project_cuda(means: Tensor, scales: Tensor, quats: Tensor, sh: Tensor, cam: 
     means2d, conics, depths, radii, colors, extent = _Project.apply(
         means, scales, quats, sh, empty if shN is None else shN, viewmat, float(cam.fx),
         float(cam.fy), float(cam.cx), float(cam.cy), int(cam.width), int(cam.height), int(degree),
-        opacities, BBOX_MODES[bbox])
+        opacities, BBOX_MODES[bbox], float(bound_sigma))
     return Projected(means2d, conics, depths, radii, cov2d=None, extent=extent), colors

@@ -189,6 +189,7 @@ __global__ void project_forward_kernel(int n, int degree, Cam cam,
                                        const float* __restrict__ scales,
                                        const float* __restrict__ quats, SH sh,
                                        const float* __restrict__ opacities, int bbox_mode,
+                                       float bound_sigma,
                                        float* __restrict__ means2d, float* __restrict__ conics,
                                        float* __restrict__ depths, int* __restrict__ radii,
                                        int* __restrict__ extent, float* __restrict__ colors) {
@@ -204,7 +205,7 @@ __global__ void project_forward_kernel(int n, int degree, Cam cam,
     conics[3 * i + 2] = g.a / det_s;
     const float mid = 0.5f * (g.a + g.c);
     const float lam = mid + sqrtf(fmaxf(mid * mid - det, 0.1f));
-    int r = static_cast<int>(ceilf(3.0f * sqrtf(lam)));
+    int r = static_cast<int>(ceilf(bound_sigma * sqrtf(lam)));
     const float mx = cam.fx * g.p[0] / z + cam.cx;
     const float my = cam.fy * g.p[1] / z + cam.cy;
     means2d[2 * i] = mx;
@@ -414,7 +415,8 @@ std::vector<torch::Tensor> project_forward(torch::Tensor means, torch::Tensor sc
                                            torch::Tensor shN, torch::Tensor viewmat, double fx,
                                            double fy, double cx, double cy, int64_t width,
                                            int64_t height, int64_t degree,
-                                           torch::Tensor opacities, int64_t bbox_mode) {
+                                           torch::Tensor opacities, int64_t bbox_mode,
+                                           double bound_sigma) {
     const at::cuda::CUDAGuard guard(means.device());
     int K = 0;
     const SH sh = make_sh(sh0, shN, K);
@@ -432,7 +434,8 @@ std::vector<torch::Tensor> project_forward(torch::Tensor means, torch::Tensor sc
         project_forward_kernel<<<(n + 255) / 256, 256, 0, at::cuda::getCurrentCUDAStream()>>>(
             n, static_cast<int>(degree), cam, means.data_ptr<float>(), scales.data_ptr<float>(),
             quats.data_ptr<float>(), sh, bbox_mode == 0 ? nullptr : opacities.data_ptr<float>(),
-            static_cast<int>(bbox_mode), means2d.data_ptr<float>(), conics.data_ptr<float>(),
+            static_cast<int>(bbox_mode), static_cast<float>(bound_sigma),
+            means2d.data_ptr<float>(), conics.data_ptr<float>(),
             depths.data_ptr<float>(), radii.data_ptr<int>(), extent.data_ptr<int>(),
             colors.data_ptr<float>());
         C10_CUDA_KERNEL_LAUNCH_CHECK();

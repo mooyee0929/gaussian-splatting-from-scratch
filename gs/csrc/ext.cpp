@@ -6,13 +6,17 @@ std::vector<torch::Tensor> rasterize_forward(torch::Tensor means2d, torch::Tenso
                                              torch::Tensor colors, torch::Tensor opacities,
                                              torch::Tensor depths, torch::Tensor radii,
                                              torch::Tensor extent, torch::Tensor background,
-                                             int64_t width, int64_t height, double alpha_max);
+                                             int64_t width, int64_t height, double alpha_max,
+                                             double alpha_min, double t_min,
+                                             int64_t ucc_mode, int64_t ucc_seed);
 std::vector<torch::Tensor> rasterize_backward(torch::Tensor means2d, torch::Tensor conics,
                                               torch::Tensor colors, torch::Tensor opacities,
                                               torch::Tensor background, torch::Tensor ranges,
                                               torch::Tensor point_list, torch::Tensor final_T,
                                               torch::Tensor n_contrib, torch::Tensor grad_color,
                                               torch::Tensor grad_alpha, double alpha_max,
+                                              double alpha_min, double t_min,
+                                              int64_t ucc_mode, int64_t ucc_seed,
                                               torch::Tensor means2d_abs);
 
 std::vector<torch::Tensor> project_forward(torch::Tensor means, torch::Tensor scales,
@@ -20,7 +24,8 @@ std::vector<torch::Tensor> project_forward(torch::Tensor means, torch::Tensor sc
                                            torch::Tensor shN, torch::Tensor viewmat, double fx,
                                            double fy, double cx, double cy, int64_t width,
                                            int64_t height, int64_t degree,
-                                           torch::Tensor opacities, int64_t bbox_mode);
+                                           torch::Tensor opacities, int64_t bbox_mode,
+                                           double bound_sigma);
 std::vector<torch::Tensor> project_backward(torch::Tensor means, torch::Tensor scales,
                                             torch::Tensor quats, torch::Tensor sh0,
                                             torch::Tensor shN, torch::Tensor viewmat, double fx, double fy, double cx,
