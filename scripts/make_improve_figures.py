@@ -41,8 +41,8 @@ ACC = [
     ("mip3d", "Mip 3D filter"),
     ("exact", "speed: exact"),
     ("fast", "speed: + sparse Adam"),
-    ("expo", "exposure (outdoor)"),
-]
+]   # exposure (3 outdoor scenes, -1.1 dB) is reported in the README table, not drawn: it would
+    # compress every other row's axis.
 SPEED = [
     ("baseline", "baseline"),
     ("sh_split", "SH split (no cat)"),
@@ -175,7 +175,7 @@ def chart_pareto_time(th, theme, acc):
     (exposure: outdoor only) or with unequal seed counts stay comparable."""
     psnr = {r["config"]: r for r in acc["rows"]["psnr"]}
     tt = {r["config"]: r for r in acc["rows"]["train_time_s"]}
-    names = dict([("base", "baseline")] + ACC + [("expo", "exposure (outdoor)")])
+    names = dict([("base", "baseline")] + ACC)
     ref = acc["ref"]
     if ref not in psnr or ref not in tt:
         return
