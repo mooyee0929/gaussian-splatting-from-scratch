@@ -37,6 +37,23 @@ void selective_adam_step(torch::Tensor param, torch::Tensor grad, torch::Tensor 
                          torch::Tensor exp_avg_sq, torch::Tensor visible, double lr, double b1,
                          double b2, double eps, int64_t step);
 
+// PAT pilot (gs/csrc/pat.cu)
+std::vector<torch::Tensor> pat_gather(torch::Tensor ranges, torch::Tensor point_list,
+                                      torch::Tensor means2d, torch::Tensor conics,
+                                      torch::Tensor opacities, torch::Tensor tile_sel,
+                                      int64_t width, int64_t height, double alpha_max, int64_t K);
+torch::Tensor pp_count(torch::Tensor ranges, torch::Tensor point_list, torch::Tensor means2d,
+                       torch::Tensor conics, torch::Tensor opacities, int64_t width,
+                       int64_t height, double alpha_max);
+std::vector<torch::Tensor> pp_render_band(torch::Tensor ranges, torch::Tensor point_list,
+                                          torch::Tensor means2d, torch::Tensor conics,
+                                          torch::Tensor opacities, torch::Tensor colors,
+                                          torch::Tensor Ainv, torch::Tensor bvec,
+                                          torch::Tensor counts_band, torch::Tensor background,
+                                          int64_t ty0, int64_t ty1, int64_t width, int64_t height,
+                                          double fx, double fy, double cx, double cy,
+                                          double alpha_max);
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("rasterize_forward", &rasterize_forward, "Tile-based Gaussian rasterization (forward)");
     m.def("project_forward", &project_forward, "EWA projection + SH colour (forward)");
@@ -44,5 +61,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("selective_adam_step", &selective_adam_step, "Adam step on visible Gaussians only");
     m.def("ssim_forward", &ssim_forward, "Fused SSIM map (+ backward terms)");
     m.def("ssim_backward", &ssim_backward, "Fused SSIM backward");
+    m.def("pat_gather", &pat_gather, "PAT: composited fragment ids of selected tiles");
+    m.def("pp_count", &pp_count, "Per-pixel fragment counts");
+    m.def("pp_render_band", &pp_render_band, "Per-pixel exact-sort reference render (band)");
     m.def("rasterize_backward", &rasterize_backward, "Tile-based Gaussian rasterization (backward)");
 }

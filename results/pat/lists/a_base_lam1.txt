@@ -1,0 +1,13 @@
+# Stage 1 baselines, then PAT lambda=1.0
+base_garden_s0 | garden | --iters 7000 --backend cuda --seed 0
+base_garden_s1 | garden | --iters 7000 --backend cuda --seed 1
+base_garden_s2 | garden | --iters 7000 --backend cuda --seed 2
+base_counter_s0 | counter | --iters 7000 --backend cuda --seed 0
+base_counter_s1 | counter | --iters 7000 --backend cuda --seed 1
+base_counter_s2 | counter | --iters 7000 --backend cuda --seed 2
+pat1.0_garden_s0 | garden | --iters 7000 --backend cuda --seed 0 --pat-lambda 1.0
+pat1.0_garden_s1 | garden | --iters 7000 --backend cuda --seed 1 --pat-lambda 1.0
+pat1.0_garden_s2 | garden | --iters 7000 --backend cuda --seed 2 --pat-lambda 1.0
+pat1.0_counter_s0 | counter | --iters 7000 --backend cuda --seed 0 --pat-lambda 1.0
+pat1.0_counter_s1 | counter | --iters 7000 --backend cuda --seed 1 --pat-lambda 1.0
+pat1.0_counter_s2 | counter | --iters 7000 --backend cuda --seed 2 --pat-lambda 1.0

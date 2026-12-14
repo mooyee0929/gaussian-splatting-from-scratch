@@ -75,6 +75,7 @@ class RenderOptions:
     sh_split: bool = False         # pass sh0 / shN separately (skips a concat per step; same values)
     absgrad: bool = False          # also accumulate sum_pixels |dL/dmean2d| (AbsGS densification)
     filter3d: Tensor | None = None  # (N,) Mip-Splatting 3D smoothing-filter std per Gaussian
+    keep_aux: bool = False         # PAT: return colours, opacities and the tile lists
 
 
 @dataclass
@@ -85,6 +86,7 @@ class RenderOutput:
     radii: Tensor      # (N,)
     proj: Projected
     absgrad: Tensor | None = None   # (N, 2) sum over pixels of |dL/dmean2d|, after backward
+    aux: dict | None = None         # PAT (keep_aux): colors, opacities, ranges, point_list
 
 
 def get_rasterizer(backend: str):
@@ -145,9 +147,12 @@ def render(model: GaussianModel | dict[str, Tensor], cam: Camera, sh_degree: int
         from .rasterize_cuda import rasterize_cuda
         if opts.absgrad:
             absbuf = torch.zeros_like(means2d.detach())
+        aux = {"colors": colors, "opacities": p["opacities"]} if opts.keep_aux else None
         image, alpha = rasterize_cuda(means2d, proj.conics, colors, p["opacities"], proj.depths,
                                       proj.radii, cam.width, cam.height, background,
-                                      alpha_max=opts.alpha_max, extent=proj.extent, absgrad=absbuf)
+                                      alpha_max=opts.alpha_max, extent=proj.extent, absgrad=absbuf,
+                                      aux=aux)
+        return RenderOutput(image, alpha, means2d, proj.radii, proj, absbuf, aux)
     else:
         image, alpha = get_rasterizer(backend)(
             means2d, proj.conics, colors, p["opacities"], proj.depths, proj.radii,

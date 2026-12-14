@@ -19,9 +19,9 @@ def ext():
 
         src = Path(__file__).parent / "csrc"
         _EXT = load(
-            name="gs_cuda_rasterizer",
+            name="gs_cuda_rasterizer_pat",  # own JIT cache entry, not the main checkout's
             sources=[str(src / "ext.cpp"), str(src / "rasterizer.cu"), str(src / "projection.cu"),
-                     str(src / "ssim.cu"), str(src / "adam.cu")],
+                     str(src / "ssim.cu"), str(src / "adam.cu"), str(src / "pat.cu")],
             extra_cflags=["-O3"],
             extra_cuda_cflags=["-O3", "--expt-relaxed-constexpr"],
             verbose=bool(os.environ.get("GS_VERBOSE_BUILD")),

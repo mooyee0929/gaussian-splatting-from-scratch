@@ -1,0 +1,13 @@
+# PAT lambda=0.1 and 0.3
+pat0.3_garden_s0 | garden | --iters 7000 --backend cuda --seed 0 --pat-lambda 0.3
+pat0.3_garden_s1 | garden | --iters 7000 --backend cuda --seed 1 --pat-lambda 0.3
+pat0.3_garden_s2 | garden | --iters 7000 --backend cuda --seed 2 --pat-lambda 0.3
+pat0.3_counter_s0 | counter | --iters 7000 --backend cuda --seed 0 --pat-lambda 0.3
+pat0.3_counter_s1 | counter | --iters 7000 --backend cuda --seed 1 --pat-lambda 0.3
+pat0.3_counter_s2 | counter | --iters 7000 --backend cuda --seed 2 --pat-lambda 0.3
+pat0.1_garden_s0 | garden | --iters 7000 --backend cuda --seed 0 --pat-lambda 0.1
+pat0.1_garden_s1 | garden | --iters 7000 --backend cuda --seed 1 --pat-lambda 0.1
+pat0.1_garden_s2 | garden | --iters 7000 --backend cuda --seed 2 --pat-lambda 0.1
+pat0.1_counter_s0 | counter | --iters 7000 --backend cuda --seed 0 --pat-lambda 0.1
+pat0.1_counter_s1 | counter | --iters 7000 --backend cuda --seed 1 --pat-lambda 0.1
+pat0.1_counter_s2 | counter | --iters 7000 --backend cuda --seed 2 --pat-lambda 0.1
