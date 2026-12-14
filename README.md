@@ -64,6 +64,36 @@ The images were never seen in training.
 
 <sub>Data: Mip-NeRF 360, Barron et al., CVPR 2022. The PSNR quoted beside each scene is the test-set mean from <code>results/bench/</code>, not that of the single frame shown.</sub>
 
+## Phone-captured scene
+
+<p align="center">
+  <img src="assets/orbit_phone.webp" alt="Orbit around a phone-captured indoor scene: a laundry basket, a suitcase and bags on a wooden floor, rendered by this repo's CUDA renderer" width="480">
+  <br>
+  <sub>A phone-captured indoor scene, 30k iterations, rendered by our CUDA renderer along an orbit at the height and distance of the capture cameras.</sub>
+</p>
+
+This scene is not from a benchmark. It is 38 photos taken with an iPhone 15 Plus main camera in two loops around a few objects on a floor. The camera poses come from [sfm-from-scratch-cpp](https://github.com/mooyee0929/sfm-from-scratch-cpp) and not from COLMAP. The full chain:
+- **Poses and points.** Our incremental SfM ran on the photos at 1600×1200, with no calibration (EXIF focal prior, focal and k1 refined in BA). It used the fast configuration with shared intrinsics and registered 38/38 photos, with 34,600 points and 0.49 px reprojection error. Its poses are within a median 0.08° of COLMAP's.
+- **Scene folder.** COLMAP's undistorter turned that model into a PINHOLE scene at 1585×1189 (`sparse/0`, `images/`). Training uses `images_2` at 792×594.
+- **Training.** 30k iterations with the exact speed flags and the gsplat footprint, `--sh-split --adam fused --ssim fused --bbox gsplat` ([`greatlakes/phone.sbatch`](greatlakes/phone.sbatch)). Every 8th photo is held out, which leaves 33 training views and 5 test views.
+
+| test views | PSNR ↑ | SSIM ↑ | LPIPS ↓ | Gaussians | train time | FPS |
+|---|---|---|---|---|---|---|
+| 5 held-out photos | 21.53 | 0.722 | 0.340 | 490k | 4.7 min | 462 |
+
+It ran on one V100-PCIE-16GB, with 1.1 GB peak memory. FPS is forward rendering at 792×594. Raw numbers: [`results/phone/scene1_30k.json`](results/phone/scene1_30k.json).
+
+<img src="assets/phone_compare.jpg" alt="Three held-out photos of the phone scene next to our renders from the same cameras, labelled with per-view PSNR of 21.3, 24.0 and 21.8 dB" width="100%">
+
+**Reading these numbers.** The PSNR is 6–10 dB below the Mip-NeRF 360 indoor scenes above (27.4–31.2 dB), and the two are not comparable:
+- **Fewer views.** This capture has 33 training views, while those scenes have 125–311 images.
+- **Uncontrolled capture.** The photos are hand-held, with the phone's automatic exposure.
+- **A test view at the start of the loop.** The first test view, IMG_1236, is also the first photo of the loop. Its render has floaters in the near foreground and on the clutter at the left edge.
+
+The flag combination is also untested for accuracy. `--bbox gsplat` was measured on its own, and so were the exact speed flags, but the Improvements section never ran them together. One seed.
+
+Reproducing: `python scripts/phone_demo.py undistort ...` in sfm-from-scratch-cpp, then `SCENE=... OUT=... sbatch greatlakes/phone.sbatch` and `python scripts/make_phone_figures.py --scene ... --model ... --frames ...`.
+
 ## Quality per scene
 
 Each dot is the PSNR difference, ours − gsplat, for one scene and schedule. Dots right of the dashed line mean ours is higher.
@@ -337,7 +367,8 @@ renderer shows the same, so it is a property of the model.
 
 ## Credits
 
-- **Data.** Mip-NeRF 360: J. T. Barron, B. Mildenhall, D. Verbin, P. P. Srinivasan, P. Hedman, *Mip-NeRF 360: Unbounded Anti-Aliased Neural Radiance Fields*, CVPR 2022. Every image and render in this README is from or derived from that dataset, used here for research benchmarking.
+- **Data.** Mip-NeRF 360: J. T. Barron, B. Mildenhall, D. Verbin, P. P. Srinivasan, P. Hedman, *Mip-NeRF 360: Unbounded Anti-Aliased Neural Radiance Fields*, CVPR 2022. Every image and render in this README, except those of the phone-captured scene, is from or derived from that dataset, used here for research benchmarking.
+- **Phone-captured scene.** Photographed for this repository; its poses come from sfm-from-scratch-cpp.
 - **Method.** B. Kerbl, G. Kopanas, T. Leimkühler, G. Drettakis, *3D Gaussian Splatting for Real-Time Radiance Field Rendering*, SIGGRAPH 2023.
 - **Comparison.** [gsplat](https://github.com/nerfstudio-project/gsplat) 1.5.3 (Apache-2.0), used only as the comparison renderer.
 
