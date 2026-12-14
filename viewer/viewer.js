@@ -17,6 +17,7 @@ layout(location=3) in vec3 covA;   // s00 s01 s02
 layout(location=4) in vec3 covB;   // s11 s12 s22
 uniform vec3 R0, R1, R2, T;         // world-to-camera (OpenCV: x right, y down, z forward)
 uniform vec2 focal, principal, viewport;
+uniform float maxRadius;            // > 0: drop splats whose 3-sigma radius exceeds this (pixels)
 out vec4 vColor;
 out vec2 vPos;
 void main() {
@@ -24,13 +25,19 @@ void main() {
   if (p.z < 0.2) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
   mat3 S = mat3(covA.x, covA.y, covA.z, covA.y, covB.x, covB.y, covA.z, covB.y, covB.z);
   float iz = 1.0 / p.z;
-  vec3 j0 = vec3(focal.x * iz, 0.0, -focal.x * p.x * iz * iz);
-  vec3 j1 = vec3(0.0, focal.y * iz, -focal.y * p.y * iz * iz);
+  // Jacobian at a clamped position (|x/z| <= 1.3 tan(fov/2)), as the CUDA renderer and the original
+  // 3DGS code do. Without it, Gaussians just outside the view and close to the camera get an
+  // exploding Jacobian and turn into screen-wide translucent sheets: the "fog".
+  vec2 lim = 1.3 * 0.5 * viewport / focal;
+  vec2 txy = p.z * clamp(p.xy * iz, -lim, lim);
+  vec3 j0 = vec3(focal.x * iz, 0.0, -focal.x * txy.x * iz * iz);
+  vec3 j1 = vec3(0.0, focal.y * iz, -focal.y * txy.y * iz * iz);
   mat3 W = mat3(R0, R1, R2);        // columns = rows of R, i.e. W = R^T
   vec3 t0 = W * j0, t1 = W * j1;     // rows of J R
   float a = dot(t0, S * t0) + 0.3, b = dot(t0, S * t1), c = dot(t1, S * t1) + 0.3;
   float mid = 0.5 * (a + c), rad = length(vec2(0.5 * (a - c), b));
   float l1 = mid + rad, l2 = max(mid - rad, 0.1);
+  if (maxRadius > 0.0 && 3.0 * sqrt(l1) > maxRadius) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
   vec2 v1 = abs(b) > 1e-8 ? normalize(vec2(b, l1 - a)) : (a >= c ? vec2(1, 0) : vec2(0, 1));
   vec2 ax1 = 3.0 * sqrt(l1) * v1, ax2 = 3.0 * sqrt(l2) * vec2(-v1.y, v1.x);
   vec2 px = focal * p.xy * iz + principal + corner.x * ax1 + corner.y * ax2;
@@ -64,7 +71,7 @@ gl.linkProgram(prog);
 if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
 gl.useProgram(prog);
 const U = {};
-for (const k of ["R0", "R1", "R2", "T", "focal", "principal", "viewport"]) U[k] = gl.getUniformLocation(prog, k);
+for (const k of ["R0", "R1", "R2", "T", "focal", "principal", "viewport", "maxRadius"]) U[k] = gl.getUniformLocation(prog, k);
 
 const vao = gl.createVertexArray();
 gl.bindVertexArray(vao);
@@ -171,6 +178,7 @@ function frame() {
     gl.uniform2f(U.focal, cam.f * w, cam.f * w);
     gl.uniform2f(U.principal, w / 2, h / 2);
     gl.uniform2f(U.viewport, w, h);
+    gl.uniform1f(U.maxRadius, hideHuge ? Math.max(w, h) : 0.0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(vao);
@@ -189,14 +197,24 @@ canvas.addEventListener("pointermove", (e) => {
   drag.x = e.clientX; drag.y = e.clientY;
   drag.pan ? pan(dx, dy) : orbit(dx, dy);
 });
-canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
-window.addEventListener("keydown", (e) => { if (e.key >= "1" && e.key <= "9") useCamera(Number(e.key) - 1); });
+// Wheel: lens zoom (focal length), so the camera stays where it was trained and does not fly into
+// near-camera floaters. Shift+wheel: dolly (move the camera), the old behaviour.
+let hideHuge = false;
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (e.shiftKey) zoom(Math.exp(e.deltaY * 0.001));
+  else cam.f = Math.min(20, Math.max(0.1, cam.f * Math.exp(-e.deltaY * 0.001)));
+}, { passive: false });
+window.addEventListener("keydown", (e) => {
+  if (e.key >= "1" && e.key <= "9") useCamera(Number(e.key) - 1);
+  if (e.key === "h") { hideHuge = !hideHuge; msg(hideHuge ? "hiding screen-covering splats (h to show)" : ""); }
+});
 
 async function fetchScene(name) {
   msg(`loading ${name} ...`);
   const [buf, cams] = await Promise.all([
-    fetch(`scenes/${name}.splat`).then((r) => r.arrayBuffer()),
-    fetch(`scenes/${name}.cameras.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch(`scenes/${name}.splat`, { cache: "no-cache" }).then((r) => r.arrayBuffer()),
+    fetch(`scenes/${name}.cameras.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]);
   load(buf);
   if (cams) { cameras = cams.cameras; cameras.up = cams.up; cameras.center = cams.center; useCamera(0); }
@@ -206,7 +224,7 @@ document.getElementById("file").addEventListener("change", async (e) => {
   const f = e.target.files[0];
   if (f) { load(await f.arrayBuffer()); cameras = []; }
 });
-fetch("scenes/index.json").then((r) => r.json()).then((list) => {
+fetch("scenes/index.json", { cache: "no-cache" }).then((r) => r.json()).then((list) => {
   const sel = document.getElementById("scene");
   for (const s of list) sel.add(new Option(s, s));
   sel.addEventListener("change", () => fetchScene(sel.value));

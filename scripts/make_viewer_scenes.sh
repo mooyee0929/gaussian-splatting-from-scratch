@@ -5,8 +5,10 @@ set -e
 names=()
 for run in "$@"; do
   scene=$(basename "$run" | cut -d_ -f1)
+  # All Gaussians (min opacity 0.02): about 130 MB for garden/bicycle, 30 MB for bonsai. Add
+  # --max-count N for a smaller file; it keeps the N most opaque Gaussians.
   python -m gs.cli export "$run/point_cloud.ply" "viewer/scenes/$scene.splat" \
-    --max-count 600000 --scene "data/360_v2/$scene"
+    --scene "data/360_v2/$scene"
   names+=("\"$scene\"")
 done
 (IFS=,; echo "[${names[*]}]") > viewer/scenes/index.json

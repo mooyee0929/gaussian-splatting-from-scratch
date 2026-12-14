@@ -287,13 +287,52 @@ python scripts/make_readme_figures.py --frames frames   # rebuilds everything in
 
 The benchmark used Slurm on Great Lakes: `make bench ITERS=30000` and `make table`, with the scripts in `greatlakes/`.
 
+### Web viewer
+
+`viewer/` is a static WebGL2 page. It reads the 32-byte `.splat` files that `gs export` writes and draws
+the Gaussians as depth-sorted instanced quads.
+
+```bash
+scripts/make_viewer_scenes.sh outputs/garden outputs/bicycle outputs/bonsai   # viewer/scenes/*.splat
+cd viewer && python3 -m http.server 8765                                     # open http://localhost:8765
+```
+
+Controls: drag to orbit, right-drag or shift-drag to pan, wheel to zoom the lens, shift-wheel to move the
+camera, keys 1–9 for training cameras, `h` to hide splats wider than the screen.
+
+Opening it in a browser showed three bugs, each now fixed:
+
+| symptom | cause | fix |
+|---|---|---|
+| The whole scene looked hazy, even from training cameras | The vertex shader skipped the renderer's Jacobian clamp (\|x/z\| ≤ 1.3 tan(fov/2)). Gaussians just outside the view and close to the camera became screen-wide translucent sheets: 165–938 of them per training view, against 0–16 with the clamp | Same clamp as `gs/projection.py` |
+| Thin objects, such as the bicycle and the bench, were missing | Export kept the 600k *largest* Gaussians (opacity × volume), which drops the small detailed ones | Export everything by default (min opacity 0.02); `--max-count` now keeps the most opaque |
+| Zooming in hit a wall of floaters | The wheel moved the camera into the near-camera floaters that 3DGS fits for each training view | The wheel changes focal length; shift-wheel still moves the camera |
+
+<table align="center"><tr>
+  <td><img src="assets/viewer_before_garden.jpg" width="400" alt="Viewer before the fixes: garden looks hazy"></td>
+  <td><img src="assets/viewer_after_bicycle.jpg" width="400" alt="Viewer after the fixes: bicycle at a training camera, 4.16M Gaussians, sharp"></td>
+</tr><tr>
+  <td align="center"><sub>Before: garden, hazy, from the missing Jacobian clamp and the 600k-largest export</sub></td>
+  <td align="center"><sub>After: bicycle at training camera 1, all 4.16M Gaussians. The blurred grass at the bottom is a near-camera floater in the trained model; our CUDA renderer shows it too</sub></td>
+</tr></table>
+
+<p align="center">
+  <img src="assets/viewer_sh_degree.jpg" width="100%" alt="Bonsai test view: ground truth, our renderer with SH degree 3, and with SH degree 0">
+</p>
+<p align="center"><sub>Bonsai test view, rendered by our CUDA renderer. Left to right: ground truth, SH degree 3 (31.2 dB mean over the test views), SH degree 0, which is what the viewer draws (23.5 dB). Degree 0 changes colour and leaves blotches on the wall, but stays sharp.</sub></p>
+
+The viewer draws view-independent colour only (SH degree 0). On test views, our renderer at degree 0 scores 2–8 dB
+lower than at degree 3. Most of the loss is colour, not sharpness: the bonsai view drops from 31.2 to 23.5 dB and
+still looks sharp. Thin foreground grass in bicycle shows needle-like artifacts off the training views; our own
+renderer shows the same, so it is a property of the model.
+
 ## Limitations
 
 - **7k schedule.** gsplat is ahead by 0.11 dB on average over 3 seeds. The tile footprint explains about half of that, and the rest is not explained; see [Improvements](#accuracy-why-gsplat-leads-at-7k).
 - **Seeds.** The per-scene tables above use one seed. Across seeds, PSNR varies by 0.06 dB (standard deviation) at 7k; the [Improvements](#improvements) section uses 3 seeds.
 - **Indoor resolution.** Indoor scenes run at `images_4` (780×520), half the resolution the original paper uses for them, so indoor numbers are not directly comparable to the paper.
 - **Not a reproduction.** This is not a reproduction of the paper's numbers or of gsplat's own trainer. Exposure compensation and anti-aliasing exist only as opt-in flags, and neither helps on this benchmark (see [Improvements](#improvements)). There is no random background.
-- **Viewer.** The static WebGL2 viewer in `viewer/` has never been opened in a browser. Only its decode and sort code is tested, through Node. It is not deployed to GitHub Pages yet.
+- **Viewer.** It has been checked by eye in one desktop browser on the Mip-NeRF 360 scenes; only its decode, sort and export code is tested automatically. It draws SH degree 0 only, sorts on the CPU (a 4M-Gaussian scene re-sorts with a short pause while orbiting), and is not deployed to GitHub Pages because the repository is private.
 - **Docker.** The `Dockerfile` has not been built. Great Lakes has no Docker.
 
 ## Credits
