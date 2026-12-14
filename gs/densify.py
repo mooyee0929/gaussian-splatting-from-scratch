@@ -56,12 +56,18 @@ class Densifier:
         self.max_radii = torch.zeros(n, device=device)
 
     @torch.no_grad()
-    def accumulate(self, means2d: Tensor, radii: Tensor, width: int, height: int) -> None:
-        """Record the screen-space positional gradient after ``loss.backward()``."""
-        if means2d.grad is None:
+    def accumulate(self, means2d: Tensor, radii: Tensor, width: int, height: int,
+                   absgrad: Tensor | None = None) -> None:
+        """Record the screen-space positional gradient after ``loss.backward()``.
+
+        With ``absgrad`` (AbsGS), the per-axis sum over pixels of |dL/dmean2d| is used instead
+        of |sum over pixels|, so gradients of opposite sign no longer cancel.
+        """
+        src = absgrad if absgrad is not None else means2d.grad
+        if src is None:
             return
         vis = radii > 0
-        g = means2d.grad[vis].clone()
+        g = src[vis].clone()
         g[:, 0] *= 0.5 * width     # pixel -> NDC gradient, matching the paper's threshold
         g[:, 1] *= 0.5 * height
         self.grad_accum[vis] += g.norm(dim=-1)

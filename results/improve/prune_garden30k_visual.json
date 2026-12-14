@@ -1,0 +1,52 @@
+{
+  "ply": "/home/fsyang/gaussian-splatting-from-scratch/outputs/garden_cuda_30000_images_4/point_cloud.ply",
+  "scene": "garden",
+  "gpu": "Tesla V100-PCIE-16GB",
+  "importance": "sum of blending weights alpha*T over training views",
+  "importance_s": 3.9283101558685303,
+  "base_num_gaussians": 5355703,
+  "rows": [
+    {
+      "prune_ratio": 0.0,
+      "num_gaussians": 5355703,
+      "size_mb": 1328.214344,
+      "finetune_iters": 3000,
+      "finetune_s": 242.48672151565552,
+      "eval_peak_mem_gb": 5.431408128,
+      "psnr": 26.85839080810547,
+      "ssim": 0.8455312823255857,
+      "lpips": 0.17404554473857084,
+      "render_fps": 46.586592447127785,
+      "num_test_views": 24,
+      "lpips_net": "vgg"
+    },
+    {
+      "prune_ratio": 0.66,
+      "num_gaussians": 1820939,
+      "size_mb": 451.592872,
+      "finetune_iters": 3000,
+      "finetune_s": 120.07559013366699,
+      "eval_peak_mem_gb": 4.597487616,
+      "psnr": 26.85806409517924,
+      "ssim": 0.8431458870569865,
+      "lpips": 0.17956752392152944,
+      "render_fps": 113.82856391947762,
+      "num_test_views": 24,
+      "lpips_net": "vgg"
+    },
+    {
+      "prune_ratio": 0.8,
+      "num_gaussians": 1071141,
+      "size_mb": 265.642968,
+      "finetune_iters": 3000,
+      "finetune_s": 90.64579272270203,
+      "eval_peak_mem_gb": 4.420009472,
+      "psnr": 26.478575468063354,
+      "ssim": 0.8284677639603615,
+      "lpips": 0.20160443956653276,
+      "render_fps": 168.91141357667672,
+      "num_test_views": 24,
+      "lpips_net": "vgg"
+    }
+  ]
+}

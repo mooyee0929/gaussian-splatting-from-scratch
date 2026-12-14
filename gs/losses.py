@@ -54,3 +54,33 @@ def psnr(img: Tensor, ref: Tensor) -> Tensor:
 def gs_loss(img: Tensor, ref: Tensor, lambda_ssim: float = 0.2) -> Tensor:
     """(1 - lambda) * L1 + lambda * (1 - SSIM), the 3DGS training loss."""
     return (1 - lambda_ssim) * (img - ref).abs().mean() + lambda_ssim * (1 - ssim(img, ref))
+
+
+class _FusedSSIM(torch.autograd.Function):
+    """Mean SSIM of (H, W, C) images with the fused CUDA kernel; gradient for ``img`` only."""
+
+    @staticmethod
+    def forward(ctx, img: Tensor, ref: Tensor) -> Tensor:
+        from ._backend import ext
+        img = img.contiguous().float()
+        ref = ref.contiguous().float()
+        need = img.requires_grad
+        smap, P, Q, R = ext().ssim_forward(img, ref, need)
+        ctx.save_for_backward(img, ref, P, Q, R)
+        return smap.mean()
+
+    @staticmethod
+    def backward(ctx, grad):
+        from ._backend import ext
+        img, ref, P, Q, R = ctx.saved_tensors
+        return ext().ssim_backward(img, ref, P, Q, R, grad.reshape(1).contiguous().float()), None
+
+
+def ssim_fused(img: Tensor, ref: Tensor) -> Tensor:
+    """Same value as :func:`ssim` for (H, W, C) CUDA images (11x11 window, zero padding)."""
+    return _FusedSSIM.apply(img, ref)
+
+
+def gs_loss_fused(img: Tensor, ref: Tensor, lambda_ssim: float = 0.2) -> Tensor:
+    """:func:`gs_loss` with the fused SSIM kernel."""
+    return (1 - lambda_ssim) * (img - ref).abs().mean() + lambda_ssim * (1 - ssim_fused(img, ref))

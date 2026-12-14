@@ -1,0 +1,64 @@
+# Why gsplat leads at 7k: one difference at a time, then both (3 seeds x 7 scenes each)
+a999_bicycle_s0 | bicycle | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999
+a999_bonsai_s0 | bonsai | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999
+a999_counter_s0 | counter | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999
+a999_garden_s0 | garden | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999
+a999_kitchen_s0 | kitchen | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999
+a999_room_s0 | room | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999
+a999_stump_s0 | stump | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999
+a999_bicycle_s1 | bicycle | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999
+a999_bonsai_s1 | bonsai | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999
+a999_counter_s1 | counter | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999
+a999_garden_s1 | garden | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999
+a999_kitchen_s1 | kitchen | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999
+a999_room_s1 | room | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999
+a999_stump_s1 | stump | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999
+a999_bicycle_s2 | bicycle | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999
+a999_bonsai_s2 | bonsai | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999
+a999_counter_s2 | counter | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999
+a999_garden_s2 | garden | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999
+a999_kitchen_s2 | kitchen | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999
+a999_room_s2 | room | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999
+a999_stump_s2 | stump | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999
+bboxg_bicycle_s0 | bicycle | --iters 7000 --backend cuda --seed 0 --bbox gsplat
+bboxg_bonsai_s0 | bonsai | --iters 7000 --backend cuda --seed 0 --bbox gsplat
+bboxg_counter_s0 | counter | --iters 7000 --backend cuda --seed 0 --bbox gsplat
+bboxg_garden_s0 | garden | --iters 7000 --backend cuda --seed 0 --bbox gsplat
+bboxg_kitchen_s0 | kitchen | --iters 7000 --backend cuda --seed 0 --bbox gsplat
+bboxg_room_s0 | room | --iters 7000 --backend cuda --seed 0 --bbox gsplat
+bboxg_stump_s0 | stump | --iters 7000 --backend cuda --seed 0 --bbox gsplat
+bboxg_bicycle_s1 | bicycle | --iters 7000 --backend cuda --seed 1 --bbox gsplat
+bboxg_bonsai_s1 | bonsai | --iters 7000 --backend cuda --seed 1 --bbox gsplat
+bboxg_counter_s1 | counter | --iters 7000 --backend cuda --seed 1 --bbox gsplat
+bboxg_garden_s1 | garden | --iters 7000 --backend cuda --seed 1 --bbox gsplat
+bboxg_kitchen_s1 | kitchen | --iters 7000 --backend cuda --seed 1 --bbox gsplat
+bboxg_room_s1 | room | --iters 7000 --backend cuda --seed 1 --bbox gsplat
+bboxg_stump_s1 | stump | --iters 7000 --backend cuda --seed 1 --bbox gsplat
+bboxg_bicycle_s2 | bicycle | --iters 7000 --backend cuda --seed 2 --bbox gsplat
+bboxg_bonsai_s2 | bonsai | --iters 7000 --backend cuda --seed 2 --bbox gsplat
+bboxg_counter_s2 | counter | --iters 7000 --backend cuda --seed 2 --bbox gsplat
+bboxg_garden_s2 | garden | --iters 7000 --backend cuda --seed 2 --bbox gsplat
+bboxg_kitchen_s2 | kitchen | --iters 7000 --backend cuda --seed 2 --bbox gsplat
+bboxg_room_s2 | room | --iters 7000 --backend cuda --seed 2 --bbox gsplat
+bboxg_stump_s2 | stump | --iters 7000 --backend cuda --seed 2 --bbox gsplat
+a999bboxg_bicycle_s0 | bicycle | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999 --bbox gsplat
+a999bboxg_bonsai_s0 | bonsai | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999 --bbox gsplat
+a999bboxg_counter_s0 | counter | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999 --bbox gsplat
+a999bboxg_garden_s0 | garden | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999 --bbox gsplat
+a999bboxg_kitchen_s0 | kitchen | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999 --bbox gsplat
+a999bboxg_room_s0 | room | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999 --bbox gsplat
+a999bboxg_stump_s0 | stump | --iters 7000 --backend cuda --seed 0 --alpha-max 0.999 --bbox gsplat
+a999bboxg_bicycle_s1 | bicycle | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999 --bbox gsplat
+a999bboxg_bonsai_s1 | bonsai | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999 --bbox gsplat
+a999bboxg_counter_s1 | counter | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999 --bbox gsplat
+a999bboxg_garden_s1 | garden | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999 --bbox gsplat
+a999bboxg_kitchen_s1 | kitchen | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999 --bbox gsplat
+a999bboxg_room_s1 | room | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999 --bbox gsplat
+a999bboxg_stump_s1 | stump | --iters 7000 --backend cuda --seed 1 --alpha-max 0.999 --bbox gsplat
+a999bboxg_bicycle_s2 | bicycle | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999 --bbox gsplat
+a999bboxg_bonsai_s2 | bonsai | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999 --bbox gsplat
+a999bboxg_counter_s2 | counter | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999 --bbox gsplat
+a999bboxg_garden_s2 | garden | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999 --bbox gsplat
+a999bboxg_kitchen_s2 | kitchen | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999 --bbox gsplat
+a999bboxg_room_s2 | room | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999 --bbox gsplat
+a999bboxg_stump_s2 | stump | --iters 7000 --backend cuda --seed 2 --alpha-max 0.999 --bbox gsplat

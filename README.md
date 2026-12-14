@@ -30,6 +30,13 @@ Means over the 7 scenes, from [`results/benchmark.md`](results/benchmark.md):
 - **Speed.** On garden at 30k (5.36M Gaussians, 1297×840), forward rendering takes 17.2 ms for both. Forward + backward takes 36.4 ms for ours and 34.1 ms for gsplat.
 - **Correctness.** The CUDA gradients match PyTorch autograd to at most 3.8e-6 of the reference gradient's magnitude (20k Gaussians, SH degree 3).
 
+**After the [improvements](#improvements)** (opt-in flags, measured over 7 scenes × 3 seeds):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/improve_summary_dark.png">
+  <img src="assets/improve_summary_light.png" alt="Before/after: 7k training time 137.9 to 75.8 s, +0.059 dB from the gsplat footprint, garden 1328 to 452 MB and 2.1 to 2.4 times faster rendering at 66% pruned" width="900">
+</picture>
+
 ## Orbits
 
 Every frame below comes from this repo's CUDA renderer, using a trained 30k model. The path is a smoothed orbit at the height and distance of the capture cameras ([`scripts/render_orbit.py`](scripts/render_orbit.py)).
@@ -120,6 +127,129 @@ The reference renderer is itself checked against a literal per-pixel compositing
 
 <img src="results/overfit_cuda.png" alt="Single-image overfit: ground truth left, CUDA fit right" width="720">
 
+## Improvements
+
+Every change is an opt-in `gs.train` flag; with no flags, training is the baseline above. Every number below is paired against that baseline on the same scene and seed. All 7 scenes were run with 3 seeds each at the 7k schedule on a V100. Intervals are 95% hierarchical bootstrap CIs over scenes and seeds. The seed noise floor, the pooled per-scene standard deviation of the baseline over seeds, is 0.061 dB PSNR, 0.0011 SSIM and 0.0010 LPIPS. Raw runs are in [`results/improve/runs/`](results/improve/runs); [`results/improve/accuracy_7k.md`](results/improve/accuracy_7k.md) has the summary table.
+
+**Before → after**
+
+| dimension | before (baseline) | after | change | flag |
+|---|---|---|---|---|
+| training time, 7k iters (mean of 7 scenes) | 137.9 s | 75.8 s | **1.82× faster** (−62.1 s [−81.4, −44.7]); PSNR +0.006 dB [−0.040, +0.046] | `--sh-split --adam fused --ssim fused` |
+| training step, garden 30k (5.36M Gaussians) | 85.3 ms | 47.4 ms | **1.80× faster**; peak memory 7.58 → 6.06 GB | same |
+| accuracy, 7k | 26.653 dB | 26.712 dB | **+0.059 dB [+0.005, +0.113]**, 6/7 scenes; SSIM +0.0016, LPIPS −0.0024 | `--bbox gsplat` |
+| model size / render FPS, 30k | 100% of Gaussians | 34% | **2.9× smaller, 2.1–2.4× faster rendering**, PSNR −0.05 to 0.00 dB on 4 scenes | `scripts/prune_finetune.py` (66%) |
+
+### Accuracy: why gsplat leads at 7k
+
+With 3 seeds, gsplat's lead is real. Its renderer is ahead by +0.107 dB [+0.072, +0.145] and better on 7/7 scenes. The original one-seed comparison had it ahead on 6/7. Each suspect was tested on its own:
+
+| flag | ΔPSNR (dB) [95% CI] | scenes better | ΔSSIM | ΔLPIPS | Δ#Gaussians |
+|---|---|---|---|---|---|
+| gsplat renderer (reference) | +0.107 [+0.072, +0.145] | 7/7 | +0.0026 | −0.0033 | +4% |
+| `--alpha-max 0.999` (gsplat's clamp) | −0.016 [−0.075, +0.027] | 4/7 | −0.0002 | +0.0001 | 0% |
+| `--bbox gsplat` (opacity-aware per-axis footprint) | **+0.059 [+0.005, +0.113]** | 6/7 | +0.0016 [+0.0008, +0.0026] | −0.0024 [−0.0033, −0.0015] | +3% |
+| both | +0.050 [−0.001, +0.104] | 5/7 | +0.0008 | −0.0014 | +3% |
+| `--absgrad --grad-threshold 0.0008` (AbsGS) | +0.212 [−0.072, +0.538] | 4/7 | **+0.0202** [+0.0001, +0.0437] | **−0.0223** [−0.0477, −0.0000] | **−28%** |
+| `--filter3d` (Mip-Splatting 3D filter) | −0.170 [−0.240, −0.108] | 0/7 | −0.0072 | +0.0082 | −6% |
+| `--exposure` (3 outdoor scenes only) | −1.136 [−1.424, −0.817] | 0/3 | −0.0130 | −0.0023 | −1% |
+
+- **The alpha clamp has no effect.** Raising it from 0.99 to 0.999 is within noise.
+- **The Jacobian clamp has no effect here.** It can't matter on this data: gsplat's asymmetric limits use `cx`, and every scene has `cx = w/2` exactly (COLMAP PINHOLE, scaled with the image). So it is identical to ours, and it was not run.
+- **The tile footprint explains about half the gap.** gsplat's footprint is opacity-aware and per-axis. Our paper-style square `3σ` footprint cuts off the tails of large, opaque splats; the test `test_gsplat_bbox_is_lossless_and_paper_bbox_truncates` shows this. The other ~0.05 dB is not explained by anything tested here.
+- **AbsGS** densifies on per-pixel absolute gradients. It ends with 28% fewer Gaussians, trains about 19 s faster, and improves SSIM and LPIPS by about 18–22× the noise floor. Its PSNR effect depends on the scene: +1.00 on stump, +0.49 on bicycle and +0.42 on garden, but −0.26 on room and −0.13 on bonsai. Its threshold is gsplat's default and was not tuned per scene.
+
+<img src="assets/improve_absgs_crops.jpg" alt="Held-out crops: ground truth, baseline and AbsGS on stump, where AbsGS is sharper, and room, where it is worse" width="820">
+
+The effect depends on the scene. On stump, AbsGS recovers foliage that the baseline blurs. On room, it is worse than the baseline around the speaker and cabinet edges. Each crop is the 420×280 window where the two models differ most in that direction; the caption gives the metrics over all test views.
+
+- **The tile footprint can be seen in a render.** Its average effect is small, but on the view where it is largest, the baseline's square 3σ footprint cuts off the tail of a large, opaque splat along the cabinet edge, and the edge smears. The opacity-aware footprint renders it straight. This is the view with the largest gain, not a typical one: across all views of all scenes the mean is +0.06 dB.
+
+<img src="assets/improve_bbox_crop.jpg" alt="Counter crop: ground truth, baseline, bbox gsplat and an error-difference map showing the cabinet edge fixed" width="900">
+
+- **The Mip-Splatting 3D filter** costs 0.17 dB on every scene. That is expected when test views have the same scale as training: the filter only pays off when zooming out or rendering at another resolution, which this benchmark does not test.
+- **Exposure compensation** learns a per-training-image affine colour correction. It hurts, because test views are rendered without any correction, and some of the scene's colour ends up in the per-image transforms. Making it work needs test-time fitting of the exposure on part of each test image; that was not done.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/improve_accuracy_dark.png">
+  <img src="assets/improve_accuracy_light.png" alt="Paired differences in PSNR, SSIM and LPIPS against the baseline for every flag, with 95% CIs" width="820">
+</picture>
+
+### Training speed
+
+I profiled the full training step (render, loss, backward, densification statistics, Adam) on the 30k garden and bonsai models; [`scripts/profile_improve.py`](scripts/profile_improve.py) does this, with medians over 140 steps. I also took an nsys kernel summary.
+
+The rasterizer was not the main cost:
+- A `torch.cat` of the SH coefficients took 14% of GPU time.
+- Adam took 27 ms of the 85 ms step on garden.
+- The SSIM loss forward took 5 ms.
+
+The four changes:
+- **`--sh-split`:** projection reads `sh0` and `shN` in place, so there is no concatenation. The values are identical.
+- **`--adam fused`:** uses torch's fused Adam, with the same update.
+- **`--ssim fused`:** a CUDA SSIM kernel (separable 11-tap window in shared memory, analytic backward). It matches the PyTorch loss to float precision; see `test_fused_ssim_value_and_gradient`.
+- **`--adam selective`:** a sparse Adam, in the style of Taming 3DGS, that updates only Gaussians visible in the view.
+
+| config | garden 30k step (ms) | bonsai 30k step (ms) | 7k accuracy ΔPSNR |
+|---|---|---|---|
+| baseline | 85.3 | 24.6 | ref |
+| `--sh-split` | 71.8 | 21.4 | (exact) |
+| `--adam fused` | 70.1 | 20.9 | (exact) |
+| `--ssim fused` | 76.1 | 21.1 | (exact) |
+| **exact: all three** | **47.4** (1.80×) | **14.3** (1.72×) | +0.006 [−0.040, +0.046] |
+| fast: split + `--adam selective` + fused SSIM | 41.0 (2.08×) | 12.5 (1.97×) | **−0.371 [−0.599, −0.229]**, 0/7 scenes |
+| gsplat renderer, same loop | 82.8 | 23.6 | +0.107 |
+
+End to end at 7k, the exact set trains in 75.8 s against 137.9 s, with accuracy unchanged. Sparse Adam is a further 13% faster but **costs 0.37 dB**, because the moments of hidden Gaussians stop decaying, so it is not recommended at this schedule.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/improve_speed_dark.png">
+  <img src="assets/improve_speed_light.png" alt="Training step time per configuration on garden and bonsai 30k models" width="720">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/improve_pareto_time_dark.png">
+  <img src="assets/improve_pareto_time_light.png" alt="Pareto of test PSNR against 7k training time for every flag" width="720">
+</picture>
+
+**What did not change.** The rasterizer backward kernel is now the largest single kernel: 12 ms of the 47 ms garden step. It was left alone. It already sums each Gaussian's gradient across the warp with shuffles, accumulates in shared memory, and issues one global atomic per Gaussian per tile batch, so warp-level reduction would add nothing. A per-Gaussian backward pass would be the next step. The depth/tile sort already sorts only the bits in use (32 + ⌈log2 tiles⌉), and it takes 3% of GPU time. All existing tests and the new ones pass: forward and gradient parity against the reference for every changed kernel, and the analytic AbsGS gradient against per-pixel autograd.
+
+### Memory and FPS: pruning
+
+[`scripts/prune_finetune.py`](scripts/prune_finetune.py) scores each Gaussian by its total blending weight `Σ α·T` over all training views, Mini-Splatting style. It reads the score off the rasterizer's colour gradient in one pass per view. It then removes the lowest fraction and fine-tunes for 3k iterations. The control (ratio 0) gets the same 3k iterations.
+
+| scene (30k) | Gaussians | PSNR, 0% | PSNR, 50% | PSNR, 66% | PSNR, 80% | PSNR, 90% | FPS 0% → 66% |
+|---|---|---|---|---|---|---|---|
+| garden | 5.36M | 26.86 | 26.88 | 26.86 | 26.48 | 25.41 | 47 → 114 |
+| bicycle | 5.65M | 24.08 | 24.08 | 24.08 | 24.07 | 23.87 | 46 → 109 |
+| bonsai | 1.29M | 31.34 | 31.34 | 31.29 | 30.79 | 29.23 | 165 → 363 |
+| counter | 0.91M | 27.47 | 27.47 | 27.44 | 27.21 | 26.54 | 196 → 409 |
+
+Up to two thirds of the Gaussians can go at a cost of at most 0.05 dB. The model gets 2.9× smaller (garden 1.33 GB → 452 MB) and renders 2.1–2.4× faster. Past 80%, quality falls off quickly, except on bicycle.
+
+<img src="assets/improve_prune_crops.jpg" alt="Held-out crops of garden and bonsai at 0, 66 and 80 percent pruned, labelled with PSNR, size and FPS" width="900">
+
+At 66% the crops look the same as the unpruned model. At 80%, garden loses the roof edge and fine foliage, and bonsai loses detail on the keyboard behind it. Each crop is the 420×280 window where 80% pruning loses the most. Below, the garden orbit unpruned (left) and with 66% of the Gaussians removed (right):
+
+<img src="assets/improve_prune_orbit.webp" alt="Garden orbit, unpruned on the left and 66 percent pruned on the right" width="804">
+
+These pruned models were re-made from the 30k checkpoints with the same pruning and 3k-iteration fine-tune; [`greatlakes/visuals.sbatch`](greatlakes/visuals.sbatch) saves them. They reproduce the table's PSNR to 0.01 dB and its FPS to within 1 ([`prune_*30k_visual.json`](results/improve)). [`scripts/make_improve_visuals.py`](scripts/make_improve_visuals.py) builds every image in this section from saved renders.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/improve_prune_dark.png">
+  <img src="assets/improve_prune_light.png" alt="Pareto of PSNR against model size and render FPS for 0 to 90 percent pruning on four scenes" width="820">
+</picture>
+
+### Limitations of these measurements
+
+- **Flags were tested one at a time.** The combination of `--bbox gsplat`, AbsGS and the exact speed set was not run, so its effect is not claimed.
+- **Timing differences between jobs.** Runs came from several Slurm jobs and nodes, all V100-PCIE-16GB. `--alpha-max 0.999` cannot change speed, yet it shows −5.5 s, so time differences under about 6 s are not meaningful. The speed claims rest on the in-process profile, which interleaves all configurations on one GPU, and on the ~60 s end-to-end difference.
+- **The speed gains also apply to gsplat.** Most of the speed-up is in our training loop (SH concat, Adam, SSIM), not in the rasterizer kernels. The gsplat comparison runs through the same loop, so gsplat would gain from the Adam and SSIM changes too. "2× faster than gsplat" would not be a fair renderer-to-renderer claim, and it is not made.
+- **Pruning was run with one seed per ratio.** It was applied to the 30k models, whose seed noise was not measured; the 7k noise floor is 0.06 dB.
+- **Exposure compensation and the 3D filter** were evaluated only the way this benchmark measures quality: same-scale test views, with no test-time exposure fit. They target cases this benchmark does not cover.
+- **Two early runs had compile time in their timings.** In `base_bicycle_s1` and `gsplat_bicycle_s1`, train time included a one-off CUDA extension build. Their accuracy is used; their times are excluded.
+- **Reproducing.** `greatlakes/snap_submit.sh greatlakes/improve.sbatch results/improve/lists/<list>.txt` runs a list from a frozen copy of the code. Then `python scripts/summarize_improve.py` and `python scripts/make_improve_figures.py` rebuild the tables and charts.
+
 ## How it works
 
 ```
@@ -159,10 +289,10 @@ The benchmark used Slurm on Great Lakes: `make bench ITERS=30000` and `make tabl
 
 ## Limitations
 
-- **7k schedule.** gsplat is slightly ahead on 6 of 7 scenes, 26.75 vs 26.63 dB on average. The candidate causes (gsplat's alpha clamp, tighter bounds and Jacobian clamp) have not been tested.
-- **One seed per configuration.** Run-to-run variance was not measured, so per-scene differences of a few tenths of a dB may be noise.
+- **7k schedule.** gsplat is ahead by 0.11 dB on average over 3 seeds. The tile footprint explains about half of that, and the rest is not explained; see [Improvements](#accuracy-why-gsplat-leads-at-7k).
+- **Seeds.** The per-scene tables above use one seed. Across seeds, PSNR varies by 0.06 dB (standard deviation) at 7k; the [Improvements](#improvements) section uses 3 seeds.
 - **Indoor resolution.** Indoor scenes run at `images_4` (780×520), half the resolution the original paper uses for them, so indoor numbers are not directly comparable to the paper.
-- **Not a reproduction.** This is not a reproduction of the paper's numbers or of gsplat's own trainer. There is no exposure compensation, random background or anti-aliasing.
+- **Not a reproduction.** This is not a reproduction of the paper's numbers or of gsplat's own trainer. Exposure compensation and anti-aliasing exist only as opt-in flags, and neither helps on this benchmark (see [Improvements](#improvements)). There is no random background.
 - **Viewer.** The static WebGL2 viewer in `viewer/` has never been opened in a browser. Only its decode and sort code is tested, through Node. It is not deployed to GitHub Pages yet.
 - **Docker.** The `Dockerfile` has not been built. Great Lakes has no Docker.
 

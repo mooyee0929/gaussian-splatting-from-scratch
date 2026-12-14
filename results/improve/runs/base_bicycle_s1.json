@@ -1,0 +1,64 @@
+{
+  "scene": "bicycle",
+  "images": "images_4",
+  "backend": "cuda",
+  "iters": 7000,
+  "resolution": [
+    1237,
+    822
+  ],
+  "num_train_views": 169,
+  "num_gaussians": 1050244,
+  "train_time_s": 249.38378167152405,
+  "gpu": "Tesla V100-PCIE-16GB",
+  "peak_mem_gb": 1.916675072,
+  "config": {
+    "iters": 7000,
+    "sh_degree": 3,
+    "sh_every": 1000,
+    "lr_means": 0.00016,
+    "lr_means_final": 1.6e-06,
+    "lr_scales": 0.005,
+    "lr_quats": 0.001,
+    "lr_opacities": 0.05,
+    "lr_sh0": 0.0025,
+    "lr_shN": 0.000125,
+    "lambda_ssim": 0.2,
+    "background": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "backend": "cuda",
+    "seed": 1,
+    "log_every": 100,
+    "densify": {
+      "start": 500,
+      "stop": 3500,
+      "every": 100,
+      "grad_threshold": 0.0002,
+      "dense_percent": 0.01,
+      "min_opacity": 0.005,
+      "reset_every": 3000,
+      "max_screen_size": 20.0,
+      "max_world_size": 0.1,
+      "split_n": 2
+    }
+  },
+  "psnr": 22.39574905395508,
+  "ssim": 0.5613136529922486,
+  "lpips": 0.4962425220012665,
+  "render_fps": 238.3295490928025,
+  "num_test_views": 25,
+  "lpips_net": "vgg",
+  "snapshot": "20261213-061500-1e1a9c3-ref",
+  "node": "gl1001.arc-ts.umich.edu",
+  "train_args": [
+    "--iters",
+    "7000",
+    "--backend",
+    "cuda",
+    "--seed",
+    "1"
+  ]
+}
